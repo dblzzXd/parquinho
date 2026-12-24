@@ -44,7 +44,7 @@ with sync_playwright() as pw:
       for(const [n,a,s] of l)for(const [m,b] of l)if(n!==m&&(bate(a,b)||bate(s,b)))r.push(n+' x '+m);return r}'''
     p.click('#abaMesas');p.evaluate('''()=>{const t=Date.now();localStorage.setItem('parquinho.v1',JSON.stringify({escolha:0,criancas:[...document.querySelectorAll('#salao .bola b')].map((b,i)=>({id:'x'+i,mesa:b.textContent,nome:['Valentina','Theo','Maria Eduarda'][i%3],inicio:t,soma:3500000,desde:i%4?t:0,limite:0,avisado:false,fim:0}))}))}''');p.reload();p.wait_for_selector('#salao .vai');foto('6-cheio')
     for w in (320,390,768):
-        p.set_viewport_size({'width':w,'height':800});ok('cabe em %d'%w,p.evaluate('document.documentElement.scrollWidth<=innerWidth'));j=p.evaluate(JUNTAS);ok('com tudo cheio nada encosta em %d %s'%(w,j),not j)
+        p.set_viewport_size({'width':w,'height':800});ok('cabe em %d'%w,p.evaluate('document.documentElement.scrollWidth')<=w and p.evaluate('innerWidth')==w);j=p.evaluate(JUNTAS);ok('com tudo cheio nada encosta em %d %s'%(w,j),not j)
     p.clock.resume();p.wait_for_function('navigator.serviceWorker.controller');p.reload();c.set_offline(True);p.reload();ok('abre sem internet',p.locator('#salao h1').inner_text()=='Parquinho')
     ok('sem erros: '+str(erros),not erros);b.close()
 print('\nTUDO OK' if not ruins else '\nFALHOU: '+', '.join(ruins));sys.exit(bool(ruins))
