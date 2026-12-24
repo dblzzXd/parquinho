@@ -9,6 +9,7 @@ App do parquinho de um restaurante: a moça toca na mesa, escreve o nome da cria
 - `testes/telas.py`: rode depois de mexer. Tudo tem de dar OK.
 
 ## Regras
+- O tempo é só 30 minutos ou 1 hora (lista `TEMPOS`), por decisão do dono.
 - Os nomes das crianças ficam só no aparelho (`localStorage`, chave `parquinho.v1`). O repositório é público: nunca coloque nomes aqui. Não mude a chave nem os campos sem converter o que já está salvo.
 - Precisa funcionar em iPhone antigo (iOS 15.4 em diante): nada de `light-dark()`, `:has()` ou CSS aninhado.
 - Cores: fundo preto, mesa branca brincando, amarela em pausa, vermelha com o tempo acabado.

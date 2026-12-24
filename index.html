@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Parquinho</title>
-<meta name="claude:search" content="Controle de tempo das crianças no parquinho de um restaurante. Mostra o mapa de mesas; quem cuida toca na mesa, escreve o nome da criança, escolhe o tempo e começa o cronômetro, com pausa, continuar e encerrar. O salão é uma planta em fundo preto, dividida em quatro praças, com cada mesa no seu lugar: branca brincando, amarela em pausa, vermelha com o tempo acabado. Também chamado de cronômetro de brinquedoca ou espaço kids.">
+<meta name="claude:search" content="Controle de tempo das crianças no parquinho de um restaurante. Mostra o mapa de mesas; quem cuida toca na mesa, escreve o nome da criança, escolhe 30 minutos ou 1 hora e começa o cronômetro, com pausa, continuar e encerrar. O salão é uma planta em fundo preto, dividida em quatro praças, com cada mesa no seu lugar: branca brincando, amarela em pausa, vermelha com o tempo acabado. Também chamado de cronômetro de brinquedoca ou espaço kids.">
 <!--site--><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icone.png"><link rel="apple-touch-icon" href="icone.png">
 <!--site--><meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Parquinho"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#000000">
@@ -129,14 +129,13 @@ dialog{border:0;padding:0;margin:0;color:#fff;background:#000}
 .ficha .acoes button{min-height:58px;font-size:19px;background:var(--ink);color:#fff}
 .ficha.fim .acoes button{background:#fff;color:var(--ink)}
 .ficha .acoes .fora,.ficha.fim .acoes .fora{background:#0000;color:inherit;border:2px solid currentColor}
-.ficha .mais{grid-column:1/-1}
 form{display:grid;gap:14px;padding-top:6px}
 form h3{font-size:22px}
 form label{display:grid;gap:6px;font-weight:700}
 input,select{width:100%;min-height:56px;padding:10px 14px;border:2px solid var(--parede);border-radius:14px;background:var(--sala);font-size:20px;font-weight:600;-webkit-appearance:none;appearance:none}
 fieldset{border:0;margin:0;padding:0}legend{font-weight:700;padding:0 0 6px}
-.tempos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.tempos button{padding:8px 4px;min-height:52px;background:var(--mesa);color:#fff}
+.tempos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.tempos button{padding:8px 4px;min-height:62px;font-size:20px;background:var(--mesa);color:#fff}
 .tempos button[aria-pressed=true]{background:#fff;color:var(--ink)}
 form>.vai-bt{min-height:62px;font-size:22px}
 #corrigir{position:fixed;inset:0;margin:auto;width:min(92vw,480px);height:max-content;max-height:90%;overflow-y:auto;border:2px solid var(--parede);border-radius:22px;padding:20px;background:var(--sala)}
@@ -159,7 +158,6 @@ form>.vai-bt{min-height:62px;font-size:22px}
     <h3 id="novaTit">Adicionar criança</h3>
     <label>Nome da criança<input id="nome" maxlength="30" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
     <fieldset><legend>Tempo</legend><div class="tempos" id="tempos"></div></fieldset>
-    <label id="outroCx" hidden>Quantos minutos?<input id="outro" inputmode="numeric" maxlength="3"></label>
     <button class="vai-bt">Começar o tempo</button>
   </form>
 </div></dialog>
@@ -168,7 +166,7 @@ form>.vai-bt{min-height:62px;font-size:22px}
   <h3 id="corrTit">Corrigir</h3>
   <label>Nome da criança<input id="corrNome" maxlength="30" autocapitalize="words" autocorrect="off" spellcheck="false"></label>
   <label>Mesa<select id="corrMesa"></select></label>
-  <label>Tempo em minutos (vazio = livre)<input id="corrTempo" inputmode="numeric" maxlength="3"></label>
+  <label>Tempo<select id="corrTempo"></select></label>
   <div class="par"><button type="button" class="leve" id="corrNao">Cancelar</button><button class="vai-bt">Salvar</button></div>
 </form></dialog>
 
@@ -227,8 +225,9 @@ const MIN=6e4,GUARDA=16*36e5; // quem saiu some da lista depois de 16 horas
    criança = {id, mesa, nome, inicio, soma, desde, limite, avisado, fim}
    O tempo sai da hora marcada, então continua certo com o app fechado. */
 const LS='parquinho.v1';
-let criancas=[],escolha=0,mesaAberta=null,corrigindo=null,salvou=true;
-function le(){try{const d=JSON.parse(localStorage.getItem(LS))||{};criancas=(d.criancas||[]).filter(c=>!c.fim||Date.now()-c.fim<GUARDA);escolha=d.escolha||0}catch{}}
+const TEMPOS=[30,60]; // minutos que a moça pode escolher
+let criancas=[],escolha=TEMPOS[0],mesaAberta=null,corrigindo=null,salvou=true;
+function le(){try{const d=JSON.parse(localStorage.getItem(LS))||{};criancas=(d.criancas||[]).filter(c=>!c.fim||Date.now()-c.fim<GUARDA);if(TEMPOS.includes(d.escolha))escolha=d.escolha}catch{}}
 function salva(){try{localStorage.setItem(LS,JSON.stringify({criancas,escolha}));salvou=true}catch{if(salvou)recado('Este aparelho não está guardando os dados. Não feche o app.');salvou=false}}
 const tempo=c=>c.soma+(c.desde?Math.max(0,Date.now()-c.desde):0);
 const dentro=()=>criancas.filter(c=>!c.fim);
@@ -240,7 +239,7 @@ const p2=n=>String(n).padStart(2,'0');
 function relogio(ms){const s=Math.floor(ms/1000),h=Math.floor(s/3600);return (h?h+':'+p2(Math.floor(s/60)%60):Math.floor(s/60))+':'+p2(s%60)}
 function curto(ms){const m=Math.floor(ms/MIN);return m<60?relogio(ms):Math.floor(m/60)+'h'+p2(m%60)}
 const hora=t=>new Date(t).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
-const minutos=n=>n===60?'1 hora':n+' min';
+const minutos=n=>n<60?n+' min':n%60?Math.floor(n/60)+'h'+p2(n%60):n===60?'1 hora':n/60+' horas';
 function detalhe(c){const t=tempo(c),l=c.limite*MIN,p=c.desde?'':'Em pausa. ';
   if(!c.limite)return p+'Entrou às '+hora(c.inicio);
   return p+(t>=l?'Passou '+relogio(t-l)+' de '+minutos(c.limite):'Faltam '+relogio(l-t+999)+' de '+minutos(c.limite))}
@@ -251,7 +250,7 @@ const pausa=c=>muda(()=>{if(c.desde){c.soma=tempo(c);c.desde=0}else c.desde=Date
 function encerra(c){const antes={...c};muda(()=>{c.soma=tempo(c);c.desde=0;c.fim=Date.now()});
   recado(c.nome+' saiu com '+relogio(c.soma)+'.',()=>muda(()=>Object.assign(c,antes)))}
 const volta=c=>muda(()=>{c.fim=0}); // volta em pausa, com o tempo que tinha
-const mais=c=>muda(()=>{c.limite=Math.ceil(tempo(c)/MIN)+15;c.avisado=false});
+const mais=(c,n)=>muda(()=>{c.limite+=n;c.avisado=false}); // soma no tempo combinado: 30 min vira 1 hora
 
 let some;
 function recado(t,desfaz){const casa=$('mesa').open?$('mesa'):document.body;casa.append($('recado'));$('recadoTxt').textContent=t;$('recadoBt').hidden=!desfaz;
@@ -292,26 +291,23 @@ function fichas(){if(mesaAberta===null)return;const l=daMesa(mesaAberta);
   $('mesaTit').textContent='Mesa '+mesaAberta;$('novaTit').textContent=l.length?'Adicionar outra criança':'Adicionar criança';
   $('fichas').replaceChildren(...l.map(c=>{const e=estado(c),t=el('div',{className:'tempo',textContent:relogio(tempo(c))}),d=el('p',{textContent:detalhe(c)});t.dataset.longo=d.dataset.det=c.id;
     return el('article',{className:'ficha '+e},el('header',{},el('h3',{textContent:c.nome}),el('button',{type:'button',className:'corrige',textContent:'Corrigir',ariaLabel:'Corrigir '+c.nome,onclick:()=>corrige(c)})),t,d,
-      el('div',{className:'acoes'},...(e==='fim'?[el('button',{type:'button',className:'mais',textContent:'Dar mais 15 min',onclick:()=>mais(c)})]:[]),
+      el('div',{className:'acoes'},...(e==='fim'?TEMPOS.map(n=>el('button',{type:'button',textContent:'Mais '+minutos(n),onclick:()=>mais(c,n)})):[]),
         el('button',{type:'button',textContent:c.desde?'Pausar':'Continuar',onclick:()=>pausa(c)}),el('button',{type:'button',className:'fora',textContent:'Encerrar',onclick:()=>encerra(c)})))}));
 }
-const OPCOES=[[0,'Livre'],[15,'15 min'],[30,'30 min'],[45,'45 min'],[60,'1 hora'],[-1,'Outro']];
-function mostraTempos(){$('tempos').replaceChildren(...OPCOES.map(([v,t])=>{const b=el('button',{type:'button',textContent:t,onclick:()=>{escolha=v;salva();mostraTempos();if(v<0)$('outro').focus()}});b.setAttribute('aria-pressed',v===escolha);return b}));$('outroCx').hidden=escolha>=0}
-const numero=s=>{const n=parseInt(String(s).replace(/\D/g,''),10);return n>0?n:0};
+function mostraTempos(){$('tempos').replaceChildren(...TEMPOS.map(v=>{const b=el('button',{type:'button',textContent:minutos(v),onclick:()=>{escolha=v;salva();mostraTempos()}});b.setAttribute('aria-pressed',v===escolha);return b}))}
 $('nova').onsubmit=e=>{e.preventDefault();const nome=limpa($('nome').value);
   if(!nome){$('nome').focus();return recado('Escreva o nome da criança.')}
-  const limite=escolha<0?numero($('outro').value):escolha;
-  if(escolha<0&&!limite){$('outro').focus();return recado('Escreva quantos minutos.')}
+  const limite=escolha;
   const t=Date.now();$('nova').reset();document.activeElement?.blur();
   muda(()=>criancas.push({id:t.toString(36)+Math.random().toString(36).slice(2,6),mesa:mesaAberta,nome,inicio:t,soma:0,desde:t,limite,avisado:false,fim:0}));
   $('mesa').scrollTop=0};
 
 /* ---------- corrigir nome, mesa ou tempo ---------- */
-function corrige(c){corrigindo=c;$('corrNome').value=c.nome;$('corrMesa').replaceChildren(...MESAS.map(m=>el('option',{value:m,textContent:'Mesa '+m})));$('corrMesa').value=c.mesa;$('corrTempo').value=c.limite||'';$('corrigir').showModal()}
+function corrige(c){corrigindo=c;$('corrNome').value=c.nome;$('corrMesa').replaceChildren(...MESAS.map(m=>el('option',{value:m,textContent:'Mesa '+m})));$('corrMesa').value=c.mesa;$('corrTempo').replaceChildren(...[...new Set([...TEMPOS,c.limite])].sort((a,b)=>a-b).map(n=>el('option',{value:n,textContent:n?minutos(n):'Sem limite'})));$('corrTempo').value=c.limite;$('corrigir').showModal()}
 $('corrNao').onclick=()=>$('corrigir').close();
 $('formCorr').onsubmit=e=>{e.preventDefault();const c=corrigindo,nome=limpa($('corrNome').value);if(!nome)return $('corrNome').focus();
   $('corrigir').close();
-  muda(()=>{c.nome=nome;c.mesa=$('corrMesa').value||c.mesa;const l=numero($('corrTempo').value);if(l!==c.limite){c.limite=l;c.avisado=false}mesaAberta=c.mesa})};
+  muda(()=>{c.nome=nome;c.mesa=$('corrMesa').value||c.mesa;const l=Number($('corrTempo').value);if(l!==c.limite){c.limite=l;c.avisado=false}mesaAberta=c.mesa})};
 
 /* ---------- aviso de tempo acabado ---------- */
 let som;
@@ -362,8 +358,8 @@ if(top===self){
 $('instalarOk').onclick=()=>$('instalar').hidden=true;
 // dentro do Claude, uma versão nova recarrega a página: devolve a mesa e o nome que estavam na tela
 const hot=window.claude?.hot;
-hot?.snapshot?.(()=>({mesa:mesaAberta,nome:$('nome').value,outro:$('outro').value}));
-hot?.ready?.(d=>{if(d?.mesa!=null&&MESAS.includes(d.mesa)){abre(d.mesa);$('nome').value=d.nome||'';$('outro').value=d.outro||''}});
+hot?.snapshot?.(()=>({mesa:mesaAberta,nome:$('nome').value}));
+hot?.ready?.(d=>{if(d?.mesa!=null&&MESAS.includes(d.mesa)){abre(d.mesa);$('nome').value=d.nome||'';}});
 }
 </script>
 </body>
