@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Parquinho</title>
-<meta name="claude:search" content="Controle de tempo das crianças no parquinho de um restaurante. Mostra o mapa de mesas; quem cuida toca na mesa, escreve o nome da criança, escolhe o tempo e começa o cronômetro, com pausa, continuar e encerrar. O salão é desenhado em quatro praças sobre um chão azul, com cada mesa no seu lugar: branca brincando, amarela em pausa, vermelha com o tempo acabado. Também chamado de cronômetro de brinquedoca ou espaço kids.">
+<meta name="claude:search" content="Controle de tempo das crianças no parquinho de um restaurante. Mostra o mapa de mesas; quem cuida toca na mesa, escreve o nome da criança, escolhe o tempo e começa o cronômetro, com pausa, continuar e encerrar. O salão é uma planta em fundo preto, dividida em quatro praças, com cada mesa no seu lugar: branca brincando, amarela em pausa, vermelha com o tempo acabado. Também chamado de cronômetro de brinquedoca ou espaço kids.">
 <!--site--><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icone.png"><link rel="apple-touch-icon" href="icone.png">
 <!--site--><meta name="robots" content="noindex">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Parquinho"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#1b48c9">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Parquinho"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#000000">
 <style>
-/* O salão visto de cima sobre um chão azul. Uma paleta só, clara o bastante para usar no sol. */
-:root{color-scheme:light;--chao:#1b48c9;--fundo:#1539a3;--claro:#cfdcff;--ink:#101a3c;--soft:#4d5775;--line:#d5daea;--sol:#ffc928;--fim:#e3203f;--vai:#25c26e;
+/* O salão visto de cima, em preto. Cor só onde importa: branca brincando, amarela em pausa, vermelha com o tempo acabado. */
+:root{color-scheme:dark;--chao:#000;--sala:#15161a;--parede:#3a3d47;--mesa:#2b2d35;--cadeira:#44474f;--claro:#b9bdc9;--ink:#0d0e12;--sol:#ffc928;--fim:#e3203f;--brinca:#2f6bff;
 --topo:env(safe-area-inset-top,0px);--base:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -28,102 +28,119 @@ button:active{opacity:.75}
 <body>
 
 <style>
-main{max-width:760px;margin:auto;padding:calc(12px + var(--topo)) 10px calc(100px + var(--base))}
-main>header{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px;padding:0 6px}
-header h1{font-size:30px}
-header p{color:var(--claro);font-size:16px}
-#instalar{display:flex;align-items:center;gap:12px;margin-top:14px;padding:12px 8px 12px 16px;border-radius:14px;background:var(--fundo);font-size:16px}
+main{max-width:760px;margin:auto;padding:calc(10px + var(--topo)) 8px calc(84px + var(--base))}
+h1{font-size:30px}
+#instalar{display:flex;align-items:center;gap:12px;margin-bottom:12px;padding:12px 8px 12px 16px;border-radius:14px;background:var(--sala);font-size:16px}
 #instalar button{flex:none;background:none;padding:8px 12px}
-#salao{--fila:72px;position:relative;height:calc(var(--fila)*10);margin:14px auto 0;padding-right:26px;max-width:560px}
-#salao svg{position:absolute;inset:0;width:calc(100% - 26px);height:100%;overflow:visible}
-#salao path{fill:none;stroke:#8ea8f5;stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round}
-#salao em{position:absolute;font-style:normal;font-weight:700;font-size:14px;color:var(--claro);white-space:nowrap}
-#salao .aqui{right:0;width:26px;top:calc(var(--fila)*5.6);height:calc(var(--fila)*3);display:grid;place-items:center;background:var(--sol);color:var(--ink);border-radius:0 10px 10px 0;writing-mode:vertical-rl;transform:rotate(180deg);border-radius:10px 0 0 10px}
-#mapa{position:relative;height:100%}
-#mapa button{position:absolute;width:16.4%;transform:translateX(-50%);display:grid;justify-items:center;gap:3px;padding:0;background:none;border-radius:12px;min-height:0}
-.bola{width:84%;max-width:60px;height:46px;border-radius:12px;display:grid;place-content:center;justify-items:center;line-height:1.05;background:var(--fundo);color:var(--claro)}
-.f-r .bola{border-radius:50%}
-.f-a .bola{height:56px}
-.f-g .bola{height:112px}
-.bola b{font-size:20px;font-weight:800}
+#salao{--fila:70px;--cab:24px;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,4fr) 26px;gap:6px;max-width:600px;margin:auto}
+#canto{grid-area:1/1;height:calc(var(--fila)*2);padding:4px 0 0 6px}
+#canto h1{font-size:23px}
+#resumo{margin-top:8px;font-size:15px;line-height:1.35;color:var(--claro)}
+#resumo span{display:block;font-weight:700;white-space:nowrap}
+#resumo span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;background:#fff}
+#resumo .pausa::before{background:var(--sol)}#resumo .fim::before{background:var(--fim)}
+.praca{position:relative;background:var(--sala);border:2px solid var(--parede);border-radius:18px;height:calc(var(--cab) + var(--fila)*var(--n) + 10px)}
+.praca h2{position:absolute;left:12px;top:5px;font-size:14px;line-height:18px;font-weight:700;color:var(--claro)}
+#p1{--n:4;--cab:6px;grid-area:1/2;border-top-left-radius:110px 130px;border-top-right-radius:44px}
+#p1 h2{left:13%;top:27%}
+#p2{--n:2;grid-area:2/2}
+#p3{--n:3;grid-area:3/2;border-bottom-right-radius:44px}
+#p4{grid-area:1/1/4/2;height:auto;margin-top:calc(var(--fila)*2)}
+#aqui{grid-area:2/3/4/4;margin:calc(var(--fila)*.9) 0;display:grid;place-items:center;background:var(--brinca);border-radius:12px;writing-mode:vertical-rl;transform:rotate(180deg);font-size:15px;font-weight:700;white-space:nowrap}
+.praca button{--h:46px;position:absolute;transform:translateX(-50%);display:grid;justify-items:center;padding:0;background:none;border-radius:12px;min-height:0}
+#p4 button{width:50%}.praca button{width:25%}
+.f-a{--h:52px!important}.f-g{--h:calc(var(--fila)*2.2 + 46px)!important}
+/* cadeiras: aparecem dos dois lados da mesa */
+.praca button::before{content:"";position:absolute;z-index:-1;left:50%;top:calc(var(--h)*.24);width:calc(min(76%,58px) + 8px);height:calc(var(--h)*.52);transform:translateX(-50%);border-radius:5px;background:var(--cadeira)}
+.praca .f-a::before{top:5px;height:calc(var(--h) - 10px);background:linear-gradient(var(--cadeira) 44%,transparent 0 56%,var(--cadeira) 0)}
+.praca .f-g::before{top:12px;height:calc(var(--h) - 24px);background:repeating-linear-gradient(var(--cadeira) 0 26px,transparent 0 36px)}
+.bola{width:76%;max-width:58px;height:var(--h);border-radius:10px;display:grid;place-content:center;justify-items:center;line-height:1.05;background:var(--mesa);color:#e4e6ee;box-shadow:inset 0 1px 0 #ffffff1f}
+.praca button u{position:absolute;top:-5px;right:0;min-width:20px;height:20px;border-radius:10px;background:var(--brinca);color:#fff;border:2px solid var(--sala);font-size:12px;line-height:16px;text-decoration:none;text-align:center}
+.f-r .bola{border-radius:50%;width:84%;max-width:54px;height:auto;aspect-ratio:1}
+.praca .f-r::before{width:calc(min(84%,54px) + 7px)}
+.bola b{font-size:19px;font-weight:800}
 .bola i{font-style:normal;font-size:13px;font-weight:700}
-.vai .bola,.pausa .bola,.fim .bola{box-shadow:0 3px 0 #0d2a80}
 .vai .bola{background:#fff;color:var(--ink)}
 .pausa .bola{background:var(--sol);color:var(--ink)}
 .fim .bola{background:var(--fim);color:#fff;animation:pula 1s ease-in-out infinite alternate}
-@keyframes pula{to{transform:translateY(-4px)}}
-#mapa small{font-size:13px;line-height:1.1;font-weight:700;width:100%;text-align:center;padding-top:3px;overflow:hidden;white-space:nowrap;letter-spacing:-.02em}
-@media(max-width:350px){.bola i,#mapa small{font-size:12px;letter-spacing:-.04em}#salao em{font-size:12px}nav button{font-size:16px;padding:8px}}
-@media(min-width:600px){#salao{--fila:84px}.bola{height:52px}.f-a .bola{height:64px}}
+@keyframes pula{to{transform:scale(1.08)}}
+.praca small{font-size:13px;line-height:15px;font-weight:700;width:100%;text-align:center;padding-top:3px;overflow:hidden;white-space:nowrap;letter-spacing:-.02em}
+@media(max-width:350px){.bola i,.praca small{font-size:12px;letter-spacing:-.04em}#canto h1{font-size:19px}#resumo{font-size:13px}nav button{font-size:16px;padding:8px}}
+@media(min-width:600px){#salao{--fila:84px}.praca button{--h:54px}.f-a{--h:62px!important}}
 </style>
 <main>
-  <header><h1>Parquinho</h1><p id="resumo" role="status"></p></header>
   <div id="instalar" hidden><span>Antes de usar: toque em Compartilhar e em “Adicionar à Tela de Início”. Depois abra sempre pelo ícone.</span><button id="instalarOk">Fechar</button></div>
   <section id="telaMesas" aria-label="Mapa de mesas"><div id="salao">
-    <svg viewBox="0 0 600 1000" preserveAspectRatio="none" aria-hidden="true"><path d="M202 190V125C206 40 290 2 400 0H540C560 0 570 10 574 60L598 420M202 190H2V900H202V190M202 416C300 416 330 432 598 432M202 632C310 632 330 652 598 658M202 900V952C300 978 420 990 598 994V420"/></svg>
-    <em style="left:37%;top:9%">Praça 1</em><em style="left:47.8%;top:44.9%">Praça 2</em><em style="left:76%;top:94.5%">Praça 3</em><em style="left:8.5%;top:84.5%">Praça 4</em>
-    <em class="aqui">Você está aqui</em>
-    <div id="mapa"></div></div></section>
+    <header id="canto"><h1>Parquinho</h1><div id="resumo" role="status"></div></header>
+    <div class="praca" id="p1"><h2>Praça 1</h2></div>
+    <div class="praca" id="p2"><h2>Praça 2</h2></div>
+    <div class="praca" id="p3"><h2>Praça 3</h2></div>
+    <div class="praca" id="p4"><h2>Praça 4</h2></div>
+    <div id="aqui">Você está aqui</div>
+  </div></section>
 
   <style>
-  #telaCriancas h2{font-size:22px;margin:26px 0 10px}
-  #telaCriancas li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;background:#fff;color:var(--ink);border-radius:18px;padding:12px 12px 12px 16px;margin-bottom:10px}
-  #telaCriancas .quem{background:none;padding:0;text-align:start;min-height:48px;font-weight:500;color:var(--soft);font-size:16px}
-  #telaCriancas .quem b{display:block;color:var(--ink);font-size:21px;font-weight:800;line-height:1.15;overflow-wrap:anywhere}
+  #telaCriancas{padding:6px 8px 0}
+  #telaCriancas h2{font-size:22px;margin:22px 0 10px}
+  #telaCriancas li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--sala);border:2px solid var(--parede);border-radius:18px;padding:12px 12px 12px 16px;margin-bottom:10px}
+  #telaCriancas .quem{background:none;padding:0;text-align:start;min-height:48px;font-weight:500;color:var(--claro);font-size:16px}
+  #telaCriancas .quem b{display:block;color:#fff;font-size:21px;font-weight:800;line-height:1.15;overflow-wrap:anywhere}
   #telaCriancas li>button:last-child{min-width:112px}
   #telaCriancas .vazio{color:var(--claro)}
   </style>
   <section id="telaCriancas" hidden>
+    <h1>Crianças</h1>
     <h2>No parquinho</h2><p class="vazio" id="semAtivas">Nenhuma criança agora. Toque em Mesas para adicionar.</p><ul id="ativas"></ul>
     <h2>Já saíram</h2><p class="vazio" id="semSaidas">Quem você encerrar aparece aqui com o tempo total.</p><ul id="saidas"></ul>
   </section>
 </main>
 
 <style>
-nav{position:fixed;inset:auto 0 0;background:var(--fundo);padding:8px 16px calc(8px + var(--base));display:grid;grid-template-columns:1fr 1fr;gap:8px;z-index:2}
+nav{position:fixed;inset:auto 0 0;background:#000;border-top:1px solid var(--parede);padding:8px 12px calc(8px + var(--base));display:grid;grid-template-columns:1fr 1fr;gap:8px;z-index:2}
 nav button{background:none;color:var(--claro);font-size:18px;min-height:52px}
-nav button[aria-current=page]{background:#fff;color:var(--ink)}
+nav button[aria-current=page]{background:var(--mesa);color:#fff}
 .sol{background:var(--sol);color:var(--ink)}
 .vai-bt{background:#127a43;color:#fff}
-.leve{background:#e9edf8;color:var(--ink)}
+.leve{background:var(--mesa);color:#fff}
 .fim-bt{background:var(--fim);color:#fff}
 </style>
 <nav><button id="abaMesas" aria-current="page">Mesas</button><button id="abaCriancas">Crianças</button></nav>
 
 <style>
-dialog{border:0;padding:0;margin:0;color:var(--ink);background:#fff}
+dialog{border:0;padding:0;margin:0;color:#fff;background:#000}
 #mesa{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;overflow-y:auto;-webkit-overflow-scrolling:touch}
 #mesa>div{max-width:600px;margin:auto;padding:0 16px calc(40px + var(--base))}
-#mesaTopo{display:flex;align-items:center;justify-content:space-between;gap:12px;position:sticky;top:0;background:#fff;padding:calc(12px + var(--topo)) 0 12px;z-index:1}
+#mesaTopo{display:flex;align-items:center;justify-content:space-between;gap:12px;position:sticky;top:0;background:#000;padding:calc(12px + var(--topo)) 0 12px;z-index:1}
 #mesaTopo h2{font-size:34px}
-.ficha{border-radius:22px;padding:18px;margin-bottom:14px;background:var(--chao);color:#fff}
+.ficha{border-radius:22px;padding:18px;margin-bottom:14px;background:#fff;color:var(--ink)}
 .ficha.pausa{background:var(--sol);color:var(--ink)}
-.ficha.fim{background:var(--fim)}
+.ficha.fim{background:var(--fim);color:#fff}
 .ficha header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .ficha h3{font-size:26px;overflow-wrap:anywhere}
 .ficha .corrige{background:none;padding:0 4px;min-height:44px;margin:-8px 0;text-decoration:underline;text-underline-offset:3px;font-size:16px}
 .ficha .tempo{font-size:clamp(56px,19vw,84px);font-weight:800;line-height:1.05}
 .ficha .acoes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
-.ficha .acoes button{min-height:58px;font-size:19px;background:#fff;color:var(--ink)}
-.ficha .acoes .fora{background:#0000;color:inherit;border:2px solid currentColor}
+.ficha .acoes button{min-height:58px;font-size:19px;background:var(--ink);color:#fff}
+.ficha.fim .acoes button{background:#fff;color:var(--ink)}
+.ficha .acoes .fora,.ficha.fim .acoes .fora{background:#0000;color:inherit;border:2px solid currentColor}
 .ficha .mais{grid-column:1/-1}
 form{display:grid;gap:14px;padding-top:6px}
 form h3{font-size:22px}
 form label{display:grid;gap:6px;font-weight:700}
-input,select{width:100%;min-height:56px;padding:10px 14px;border:2px solid var(--line);border-radius:14px;background:#fff;font-size:20px;font-weight:600;-webkit-appearance:none;appearance:none}
+input,select{width:100%;min-height:56px;padding:10px 14px;border:2px solid var(--parede);border-radius:14px;background:var(--sala);font-size:20px;font-weight:600;-webkit-appearance:none;appearance:none}
 fieldset{border:0;margin:0;padding:0}legend{font-weight:700;padding:0 0 6px}
 .tempos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.tempos button{padding:8px 4px;min-height:52px;background:#e9edf8;color:var(--ink)}
-.tempos button[aria-pressed=true]{background:var(--ink);color:#fff}
+.tempos button{padding:8px 4px;min-height:52px;background:var(--mesa);color:#fff}
+.tempos button[aria-pressed=true]{background:#fff;color:var(--ink)}
 form>.vai-bt{min-height:62px;font-size:22px}
-#corrigir{position:fixed;inset:0;margin:auto;width:min(92vw,480px);height:max-content;max-height:90%;overflow-y:auto;border-radius:22px;padding:20px}
-#corrigir::backdrop{background:#0b1640cc}
+#corrigir{position:fixed;inset:0;margin:auto;width:min(92vw,480px);height:max-content;max-height:90%;overflow-y:auto;border:2px solid var(--parede);border-radius:22px;padding:20px;background:var(--sala)}
+#corrigir::backdrop{background:#000000b3}
 .par{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-#recado{position:fixed;inset:auto 16px calc(84px + var(--base));margin:auto;max-width:520px;display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--ink);color:#fff;border-radius:16px;padding:10px 10px 10px 18px;min-height:60px;font-weight:600;z-index:5}
+#recado{position:fixed;inset:auto 16px calc(84px + var(--base));margin:auto;max-width:520px;display:flex;align-items:center;justify-content:space-between;gap:10px;background:#34363f;color:#fff;border-radius:16px;padding:10px 10px 10px 18px;min-height:60px;font-weight:600;z-index:5}
 #recado button{background:none;color:var(--sol);flex:none}
 #mesa #recado{bottom:calc(20px + var(--base))}
 #acabou{position:fixed;inset:0;margin:auto;width:min(92vw,480px);height:max-content;border-radius:26px;background:var(--fim);color:#fff;padding:28px 22px 22px;text-align:center}
-#acabou::backdrop{background:#0b1640d9}
+#acabou::backdrop{background:#000000cc}
 #acabou h2{font-size:26px}
 #acabou ul{margin:14px 0 22px}#acabou li{font-size:20px;font-weight:600;margin-top:10px}
 #acabou li b{display:block;font-size:44px;font-weight:800;line-height:1.05;overflow-wrap:anywhere}
@@ -155,43 +172,43 @@ form>.vai-bt{min-height:62px;font-size:22px}
 <script>
 {
 /* ===== MAPA DE MESAS =====
-   Copiado do desenho do salão. Cada mesa: número, coluna, fileira, formato.
-   Coluna vai de 0 (esquerda) a 5 (direita); fileira de 0 (alto) a 8 (baixo); pode ser quebrado, como 2.9.
+   Cada linha: praça, número da mesa, coluna, fileira, formato.
+   As praças 1, 2 e 3 têm colunas de 0 a 3; a praça 4, de 0 a 1. A fileira 0 é a de cima; pode ser quebrada (.5).
    Formato: q = quadrada, r = redonda, a = alta, g = grande. Mudou o salão? Mude só esta lista. */
 const MAPA=`
- 2 3.9  0    q
- 4 3.9  1    q
- 6 4.85 1.75 a
- 8 2.8  2    q
- 7 3.8  2    q
-10 2.8  3    a
-12 3.8  3    a
-14 4.95 3    a
-19 2.1  4.25 q
-16 4    4.35 r
-15 5    4.35 r
-20 2.1  5.25 q
-18 3.05 4.95 r
-17 4    5.35 r
-26 5    5.35 a
-21 2.1  6.35 q
-24 3.65 6.45 r
-28 5    6.65 a
-22 2.1  7.35 q
-30 3.05 7.45 r
-29 4    7.45 r
-31 2.1  8.35 q
-32 3.05 8.45 r
-33 4    8.45 r
-36 5    7.95 a
-39 0    2.4  a
-44 1    3    q
-42 0    4.1  a
-43 1    4.4  q
-47 0    6.1  g
-40 1    5.8  q
-37 1    7.2  q
-`.trim().split('\n').map(l=>{const [n,x,y,f]=l.trim().split(/\s+/);return {n,x:+x,y:+y,f}});
+1  2 2   0   q
+1  4 2   1   q
+1  8 1   2   q
+1  7 2   2   q
+1  6 3   2   a
+1 10 1   3   a
+1 12 2   3   a
+1 14 3   3   a
+2 19 0   0   q
+2 16 2   0   r
+2 15 3   0   r
+2 18 1   .5  r
+2 20 0   1   q
+2 17 2   1   r
+2 26 3   1   a
+3 21 0   0   q
+3 24 1.5 0   r
+3 22 0   1   q
+3 30 1   1   r
+3 29 2   1   r
+3 28 3   1   a
+3 31 0   2   q
+3 32 1   2   r
+3 33 2   2   r
+3 36 3   2   a
+4 39 0   0   a
+4 44 1   0   q
+4 42 0   2.2 a
+4 43 1   2.2 q
+4 47 0   4.4 g
+4 40 1   4.4 q
+4 37 1   6.6 q
+`.trim().split('\n').map(l=>{const [p,n,x,y,f]=l.trim().split(/\s+/);return {p,n,x:+x,y:+y,f}});
 const MESAS=MAPA.map(m=>m.n).sort((a,b)=>a-b);
 
 const $=i=>document.getElementById(i);
@@ -241,10 +258,11 @@ function bolaDe(m){const l=daMesa(m),b=el('button',{type:'button',onclick:()=>ab
   b.className=k;
   if(c){const i=el('i',{textContent:curto(tempo(c))});i.dataset.curto=c.id;bola.append(i)}
   b.append(bola);
-  if(l.length)b.append(el('small',{textContent:l.length>1?(c||l[0]).nome.split(' ')[0]+' +'+(l.length-1):l[0].nome.split(' ')[0]}));
+  if(l.length)b.append(el('small',{textContent:c.nome.split(' ')[0]}));
+  if(l.length>1)b.append(el('u',{textContent:l.length})); // quantas crianças nessa mesa
   b.setAttribute('aria-label','Mesa '+m+(l.length?': '+l.map(x=>x.nome+(estado(x)==='fim'?', tempo acabou':x.desde?', brincando':', em pausa')).join('; '):', livre'));
   return b}
-function mapa(){$('mapa').replaceChildren(...MAPA.map(m=>{const b=bolaDe(m.n);b.classList.add('f-'+m.f);b.style.left=(m.x+.5)/6*100+'%';b.style.top='calc(var(--fila)*'+(m.y+.12)+')';return b}))}
+function mapa(){for(const p of ['1','2','3','4'])$('p'+p).replaceChildren($('p'+p).firstElementChild,...MAPA.filter(m=>m.p===p).map(m=>{const b=bolaDe(m.n);b.classList.add('f-'+m.f);b.style.left=(m.x+.5)/(p==='4'?2:4)*100+'%';b.style.top='calc(var(--cab) + 2px + var(--fila)*'+m.y+')';return b}))}
 
 /* ---------- lista de crianças ---------- */
 function listas(){
@@ -311,8 +329,8 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden){desenha()
 addEventListener('pointerup',acorda);
 
 /* ---------- desenhar ---------- */
-function desenha(){const d=dentro(),v=d.filter(c=>c.desde).length,p=d.length-v;
-  $('resumo').textContent=!d.length?'Toque na mesa da criança.':[v?v+' brincando':'',p?p+' em pausa':''].filter(Boolean).join(', ');
+function desenha(){const d=dentro(),q=k=>d.filter(c=>estado(c)===k).length;
+  $('resumo').replaceChildren(...(d.length?[['vai',' brincando'],['pausa',' em pausa'],['fim',q('fim')>1?' acabaram':' acabou']].filter(([k])=>q(k)).map(([k,t])=>el('span',{className:k,textContent:q(k)+t})):['Toque na mesa da criança.']));
   $('abaCriancas').textContent=d.length?'Crianças ('+d.length+')':'Crianças';mapa();listas();fichas()}
 let antes='';
 function passa(){
