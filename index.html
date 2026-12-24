@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Parquinho</title>
-<meta name="claude:search" content="Controle de tempo das crianças no parquinho de um restaurante. Mostra o mapa de mesas; quem cuida toca na mesa, escreve o nome da criança, escolhe o tempo e começa o cronômetro, com pausa, continuar e encerrar. As mesas são bolas sobre um chão azul: branca brincando, amarela em pausa, vermelha com o tempo acabado. Também chamado de cronômetro de brinquedoca ou espaço kids.">
+<meta name="claude:search" content="Controle de tempo das crianças no parquinho de um restaurante. Mostra o mapa de mesas; quem cuida toca na mesa, escreve o nome da criança, escolhe o tempo e começa o cronômetro, com pausa, continuar e encerrar. O salão é desenhado em quatro praças sobre um chão azul, com cada mesa no seu lugar: branca brincando, amarela em pausa, vermelha com o tempo acabado. Também chamado de cronômetro de brinquedoca ou espaço kids.">
 <!--site--><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icone.png"><link rel="apple-touch-icon" href="icone.png">
 <!--site--><meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Parquinho"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#1b48c9">
 <style>
-/* Bolas da piscina de bolinhas sobre um chão azul. Uma paleta só, clara o bastante para usar no sol. */
+/* O salão visto de cima sobre um chão azul. Uma paleta só, clara o bastante para usar no sol. */
 :root{color-scheme:light;--chao:#1b48c9;--fundo:#1539a3;--claro:#cfdcff;--ink:#101a3c;--soft:#4d5775;--line:#d5daea;--sol:#ffc928;--fim:#e3203f;--vai:#25c26e;
 --topo:env(safe-area-inset-top,0px);--base:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box;min-width:0}
@@ -28,28 +28,42 @@ button:active{opacity:.75}
 <body>
 
 <style>
-main{max-width:760px;margin:auto;padding:calc(18px + var(--topo)) 16px calc(100px + var(--base))}
-header h1{font-size:34px}
-header p{color:var(--claro);margin-top:2px}
+main{max-width:760px;margin:auto;padding:calc(12px + var(--topo)) 10px calc(100px + var(--base))}
+main>header{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px;padding:0 6px}
+header h1{font-size:30px}
+header p{color:var(--claro);font-size:16px}
 #instalar{display:flex;align-items:center;gap:12px;margin-top:14px;padding:12px 8px 12px 16px;border-radius:14px;background:var(--fundo);font-size:16px}
 #instalar button{flex:none;background:none;padding:8px 12px}
-#mapa{display:grid;gap:12px 8px;margin-top:20px;align-items:start}
-#mapa button{display:grid;justify-items:center;gap:5px;padding:0;background:none;border-radius:12px;min-height:0;width:100%}
-.bola{width:100%;max-width:92px;aspect-ratio:1;border-radius:50%;display:grid;place-content:center;justify-items:center;line-height:1.05;background:var(--fundo);color:var(--claro)}
-.bola b{font-size:23px;font-weight:800}
-.bola i{font-style:normal;font-size:14px;font-weight:700}
-.vai .bola,.pausa .bola,.fim .bola{box-shadow:0 5px 0 #0d2a80}
+#salao{--fila:72px;position:relative;height:calc(var(--fila)*10);margin:14px auto 0;padding-right:26px;max-width:560px}
+#salao svg{position:absolute;inset:0;width:calc(100% - 26px);height:100%;overflow:visible}
+#salao path{fill:none;stroke:#8ea8f5;stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+#salao em{position:absolute;font-style:normal;font-weight:700;font-size:14px;color:var(--claro);white-space:nowrap}
+#salao .aqui{right:0;width:26px;top:calc(var(--fila)*5.6);height:calc(var(--fila)*3);display:grid;place-items:center;background:var(--sol);color:var(--ink);border-radius:0 10px 10px 0;writing-mode:vertical-rl;transform:rotate(180deg);border-radius:10px 0 0 10px}
+#mapa{position:relative;height:100%}
+#mapa button{position:absolute;width:16.4%;transform:translateX(-50%);display:grid;justify-items:center;gap:3px;padding:0;background:none;border-radius:12px;min-height:0}
+.bola{width:84%;max-width:60px;height:46px;border-radius:12px;display:grid;place-content:center;justify-items:center;line-height:1.05;background:var(--fundo);color:var(--claro)}
+.f-r .bola{border-radius:50%}
+.f-a .bola{height:56px}
+.f-g .bola{height:112px}
+.bola b{font-size:20px;font-weight:800}
+.bola i{font-style:normal;font-size:13px;font-weight:700}
+.vai .bola,.pausa .bola,.fim .bola{box-shadow:0 3px 0 #0d2a80}
 .vai .bola{background:#fff;color:var(--ink)}
 .pausa .bola{background:var(--sol);color:var(--ink)}
 .fim .bola{background:var(--fim);color:#fff;animation:pula 1s ease-in-out infinite alternate}
-@keyframes pula{to{transform:translateY(-5px)}}
-#mapa small{font-size:14px;line-height:1.2;font-weight:700;width:calc(100% + 6px);text-align:center;padding-top:3px}
-#mapa small span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@keyframes pula{to{transform:translateY(-4px)}}
+#mapa small{font-size:13px;line-height:1.1;font-weight:700;width:100%;text-align:center;padding-top:3px;overflow:hidden;white-space:nowrap;letter-spacing:-.02em}
+@media(max-width:350px){.bola i,#mapa small{font-size:12px;letter-spacing:-.04em}#salao em{font-size:12px}nav button{font-size:16px;padding:8px}}
+@media(min-width:600px){#salao{--fila:84px}.bola{height:52px}.f-a .bola{height:64px}}
 </style>
 <main>
   <header><h1>Parquinho</h1><p id="resumo" role="status"></p></header>
   <div id="instalar" hidden><span>Antes de usar: toque em Compartilhar e em “Adicionar à Tela de Início”. Depois abra sempre pelo ícone.</span><button id="instalarOk">Fechar</button></div>
-  <section id="telaMesas" aria-label="Mapa de mesas"><div id="mapa"></div></section>
+  <section id="telaMesas" aria-label="Mapa de mesas"><div id="salao">
+    <svg viewBox="0 0 600 1000" preserveAspectRatio="none" aria-hidden="true"><path d="M202 190V125C206 40 290 2 400 0H540C560 0 570 10 574 60L598 420M202 190H2V900H202V190M202 416C300 416 330 432 598 432M202 632C310 632 330 652 598 658M202 900V952C300 978 420 990 598 994V420"/></svg>
+    <em style="left:37%;top:9%">Praça 1</em><em style="left:47.8%;top:44.9%">Praça 2</em><em style="left:76%;top:94.5%">Praça 3</em><em style="left:8.5%;top:84.5%">Praça 4</em>
+    <em class="aqui">Você está aqui</em>
+    <div id="mapa"></div></div></section>
 
   <style>
   #telaCriancas h2{font-size:22px;margin:26px 0 10px}
@@ -141,21 +155,44 @@ form>.vai-bt{min-height:62px;font-size:22px}
 <script>
 {
 /* ===== MAPA DE MESAS =====
-   Cada linha abaixo é uma fileira do salão. Um ponto (.) é um espaço vazio.
-   Mudou o salão? Mude só estas linhas. */
+   Copiado do desenho do salão. Cada mesa: número, coluna, fileira, formato.
+   Coluna vai de 0 (esquerda) a 5 (direita); fileira de 0 (alto) a 8 (baixo); pode ser quebrado, como 2.9.
+   Formato: q = quadrada, r = redonda, a = alta, g = grande. Mudou o salão? Mude só esta lista. */
 const MAPA=`
- 1  2  3  4  5
- 6  7  8  9 10
-11 12 13 14 15
-16 17 18 19 20
-21 22 23 24 25
-26 27 28 29 30
-31 32 33 34 35
-36 37 38 39 40
-41 42 43 44 45
-46  .  .  .  .
-`.trim().split('\n').map(l=>l.trim().split(/\s+/));
-const MESAS=MAPA.flat().filter(m=>m!=='.').sort((a,b)=>a.localeCompare(b,'pt-BR',{numeric:true}));
+ 2 3.9  0    q
+ 4 3.9  1    q
+ 6 4.85 1.75 a
+ 8 2.8  2    q
+ 7 3.8  2    q
+10 2.8  3    a
+12 3.8  3    a
+14 4.95 3    a
+19 2.1  4.25 q
+16 4    4.35 r
+15 5    4.35 r
+20 2.1  5.25 q
+18 3.05 4.95 r
+17 4    5.35 r
+26 5    5.35 a
+21 2.1  6.35 q
+24 3.65 6.45 r
+28 5    6.65 a
+22 2.1  7.35 q
+30 3.05 7.45 r
+29 4    7.45 r
+31 2.1  8.35 q
+32 3.05 8.45 r
+33 4    8.45 r
+36 5    7.95 a
+39 0    2.4  a
+44 1    3    q
+42 0    4.1  a
+43 1    4.4  q
+47 0    6.1  g
+40 1    5.8  q
+37 1    7.2  q
+`.trim().split('\n').map(l=>{const [n,x,y,f]=l.trim().split(/\s+/);return {n,x:+x,y:+y,f}});
+const MESAS=MAPA.map(m=>m.n).sort((a,b)=>a-b);
 
 const $=i=>document.getElementById(i);
 const el=(t,p,...k)=>{const e=document.createElement(t);Object.assign(e,p);e.append(...k);return e};
@@ -204,11 +241,10 @@ function bolaDe(m){const l=daMesa(m),b=el('button',{type:'button',onclick:()=>ab
   b.className=k;
   if(c){const i=el('i',{textContent:curto(tempo(c))});i.dataset.curto=c.id;bola.append(i)}
   b.append(bola);
-  if(l.length)b.append(el('small',{},...l.slice(0,2).map(x=>el('span',{textContent:x.nome})),...(l.length>2?[el('span',{textContent:'e mais '+(l.length-2)})]:[])));
+  if(l.length)b.append(el('small',{textContent:l.length>1?(c||l[0]).nome.split(' ')[0]+' +'+(l.length-1):l[0].nome.split(' ')[0]}));
   b.setAttribute('aria-label','Mesa '+m+(l.length?': '+l.map(x=>x.nome+(estado(x)==='fim'?', tempo acabou':x.desde?', brincando':', em pausa')).join('; '):', livre'));
   return b}
-function mapa(){const n=Math.max(...MAPA.map(l=>l.length));$('mapa').style.gridTemplateColumns='repeat('+n+',minmax(0,1fr))';
-  $('mapa').replaceChildren(...MAPA.flatMap(l=>Array.from({length:n},(_,i)=>!l[i]||l[i]==='.'?el('span',{}):bolaDe(l[i]))))}
+function mapa(){$('mapa').replaceChildren(...MAPA.map(m=>{const b=bolaDe(m.n);b.classList.add('f-'+m.f);b.style.left=(m.x+.5)/6*100+'%';b.style.top='calc(var(--fila)*'+(m.y+.12)+')';return b}))}
 
 /* ---------- lista de crianças ---------- */
 function listas(){
@@ -276,7 +312,7 @@ addEventListener('pointerup',acorda);
 
 /* ---------- desenhar ---------- */
 function desenha(){const d=dentro(),v=d.filter(c=>c.desde).length,p=d.length-v;
-  $('resumo').textContent=!d.length?'Toque na mesa para adicionar uma criança.':[v?v+' brincando':'',p?p+' em pausa':''].filter(Boolean).join(', ');
+  $('resumo').textContent=!d.length?'Toque na mesa da criança.':[v?v+' brincando':'',p?p+' em pausa':''].filter(Boolean).join(', ');
   $('abaCriancas').textContent=d.length?'Crianças ('+d.length+')':'Crianças';mapa();listas();fichas()}
 let antes='';
 function passa(){

@@ -3,7 +3,7 @@
 App do parquinho de um restaurante: a moça toca na mesa, escreve o nome da criança e o cronômetro começa; pode pausar, continuar e encerrar. O dono não é programador e usa o celular: fale em português simples, um passo de cada vez.
 
 ## Como é feito
-- `index.html`: o app inteiro. O mapa de mesas é o texto `MAPA`, no começo do script: cada linha é uma fileira, ponto é espaço vazio.
+- `index.html`: o app inteiro. O mapa de mesas é o texto `MAPA`, no começo do script: cada linha é uma mesa (número, coluna, fileira, formato), copiada do desenho do dono. As paredes e os nomes das praças estão no `#salao`.
 - `sw.js`: faz o app abrir sem internet. `manifest.webmanifest` e `icone.png`: ícone na tela inicial.
 - Publicado pelo GitHub Pages, direto do ramo `main`, pasta raiz.
 - `testes/telas.py`: rode depois de mexer. Tudo tem de dar OK.
