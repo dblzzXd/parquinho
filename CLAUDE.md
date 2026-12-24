@@ -1,7 +1,5 @@
 # Parquinho
 
-**DESATIVADO em 24/12/2026 a pedido do dono.** O link mostra só "App desativado". A última versão do app é o commit 8753ae2; para voltar, recupere dele `index.html` e `sw.js`. Só religue se o dono pedir.
-
 App do parquinho de um restaurante: a moça toca na mesa, escreve o nome da criança e o cronômetro começa; pode pausar, continuar e encerrar. O dono não é programador e usa o celular: fale em português simples, um passo de cada vez.
 
 ## Como é feito

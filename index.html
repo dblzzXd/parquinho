@@ -2,16 +2,365 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>App desativado</title>
-<meta name="robots" content="noindex">
-<style>body{margin:0;min-height:100vh;display:grid;place-content:center;gap:8px;text-align:center;padding:24px;background:#000;color:#fff;font:500 18px/1.4 ui-rounded,system-ui,sans-serif}h1{margin:0;font-size:30px}p{margin:0;color:#b9bdc9}</style>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Parquinho</title>
+<meta name="claude:search" content="Controle de tempo das crianças no parquinho de um restaurante. Mostra o mapa de mesas; quem cuida toca na mesa, escreve o nome da criança, escolhe 30 minutos ou 1 hora e começa o cronômetro, com pausa, continuar e encerrar. O salão é uma planta em fundo preto, dividida em quatro praças, com cada mesa no seu lugar: branca brincando, amarela em pausa, vermelha com o tempo acabado. Também chamado de cronômetro de brinquedoca ou espaço kids.">
+<!--site--><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icone.png"><link rel="apple-touch-icon" href="icone.png">
+<!--site--><meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Parquinho"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#000000">
+<style>
+/* O salão visto de cima, em preto. Cor só onde importa: branca brincando, amarela em pausa, vermelha com o tempo acabado. */
+:root{color-scheme:dark;--chao:#000;--sala:#15161a;--parede:#3a3d47;--mesa:#2b2d35;--cadeira:#44474f;--claro:#b9bdc9;--ink:#0d0e12;--sol:#ffc928;--fim:#e3203f;--brinca:#2f6bff;
+--topo:env(safe-area-inset-top,0px);--base:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--chao);color:#fff;font:500 17px/1.4 ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip}
+h1,h2,h3,p,ul{margin:0;padding:0}ul{list-style:none}
+h1,h2,h3{line-height:1.1;font-weight:800}
+button,input,select{font:inherit;color:inherit}
+button{min-height:48px;padding:10px 18px;border:0;border-radius:14px;font-weight:700;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button:active{opacity:.75}
+:focus-visible{outline:3px solid #ff8fb1;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
 </head>
-<body><h1>App desativado</h1><p>O app do parquinho não está mais em uso.</p>
+<body>
+
+<style>
+main{max-width:760px;margin:auto;padding:calc(10px + var(--topo)) 8px calc(84px + var(--base))}
+h1{font-size:30px}
+#instalar{display:flex;align-items:center;gap:12px;margin-bottom:12px;padding:12px 8px 12px 16px;border-radius:14px;background:var(--sala);font-size:16px}
+#instalar button{flex:none;background:none;padding:8px 12px}
+/* a altura da fileira se ajusta para o salão inteiro caber na tela */
+#salao{--fila:clamp(66px,(100dvh - var(--topo) - var(--base) - 180px)/9,76px);--cab:22px;display:grid;grid-template-columns:26px minmax(0,4fr) minmax(0,2fr);gap:6px;max-width:600px;margin:auto}
+#canto{grid-area:3/3;align-self:end;height:calc(var(--fila)*2);padding:8px 0 0 5px}
+#canto h1{font-size:19px}
+#resumo{margin-top:6px;font-size:14px;line-height:1.4;color:var(--claro)}
+#resumo span{display:block;font-weight:700;white-space:nowrap}
+#resumo span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;background:#fff}
+#resumo .pausa::before{background:var(--sol)}#resumo .fim::before{background:var(--fim)}
+.praca{position:relative;background:var(--sala);border:2px solid var(--parede);border-radius:18px;height:calc(var(--cab) + var(--fila)*var(--n) + 6px)}
+.praca h2{position:absolute;left:12px;top:5px;font-size:14px;line-height:18px;font-weight:700;color:var(--claro)}
+#p1{--n:4;--cab:6px;grid-area:3/2;border-bottom-right-radius:110px 130px;border-bottom-left-radius:44px}
+#p1 h2{left:auto;right:13%;top:auto;bottom:27%}
+#p2{--n:2;grid-area:2/2}
+#p3{--n:3;grid-area:1/2;border-top-left-radius:44px}
+#p3 h2{left:26px}
+#p4{grid-area:1/3/4/4;height:auto;margin-bottom:calc(var(--fila)*2)}
+#aqui{grid-area:1/1/3/2;margin:calc(var(--fila)*.9) 0;display:grid;place-items:center;background:var(--brinca);border-radius:12px;writing-mode:vertical-rl;transform:rotate(180deg);font-size:15px;font-weight:700;white-space:nowrap}
+.praca button{--h:46px;position:absolute;transform:translateX(-50%);display:grid;justify-items:center;padding:0;background:none;border-radius:12px;min-height:0}
+#p4 button{width:50%}.praca button{width:25%}
+.praca .f-a{--h:calc(var(--fila) - 18px)}.praca .dois{--h:calc(var(--fila) - 32px)}
+.dois .bola{height:var(--h)!important;aspect-ratio:auto!important}.dois.f-r .bola{border-radius:20px}
+.dois .bola b{font-size:17px}.dois .bola i{font-size:12px}
+.f-g{--h:calc(var(--fila)*2.2 + 46px)!important}
+/* cadeiras: aparecem dos dois lados da mesa */
+.praca button::before{content:"";position:absolute;z-index:-1;left:50%;top:calc(var(--h)*.24);width:calc(min(76%,58px) + 8px);height:calc(var(--h)*.52);transform:translateX(-50%);border-radius:5px;background:var(--cadeira)}
+.praca .f-a::before{top:5px;height:calc(var(--h) - 10px);background:linear-gradient(var(--cadeira) 44%,transparent 0 56%,var(--cadeira) 0)}
+.praca .f-g::before{top:12px;height:calc(var(--h) - 24px);background:repeating-linear-gradient(var(--cadeira) 0 14.5%,transparent 0 21.375%)}
+.bola{width:76%;max-width:58px;height:var(--h);border-radius:10px;display:grid;place-content:center;justify-items:center;line-height:1.05;background:var(--mesa);color:#e4e6ee;box-shadow:inset 0 1px 0 #ffffff1f}
+.praca button u{position:absolute;top:-5px;right:0;min-width:20px;height:20px;border-radius:10px;background:var(--brinca);color:#fff;border:2px solid var(--sala);font-size:12px;line-height:16px;text-decoration:none;text-align:center}
+.f-r .bola{border-radius:50%;width:84%;max-width:54px;height:auto;aspect-ratio:1}
+.praca .f-r::before{width:calc(min(84%,54px) + 7px)}
+.bola b{font-size:19px;font-weight:800}
+.bola i{font-style:normal;font-size:13px;font-weight:700}
+.vai .bola{background:#fff;color:var(--ink)}
+.pausa .bola{background:var(--sol);color:var(--ink)}
+.fim .bola{background:var(--fim);color:#fff;animation:pula 1s ease-in-out infinite alternate}
+@keyframes pula{to{transform:scale(1.08)}}
+.praca small span{display:block}
+.praca small{line-height:14px;font-weight:700;width:100%;text-align:center;padding-top:3px;overflow:hidden;white-space:nowrap;letter-spacing:-.02em}
+@media(max-width:350px){.f-r{--h:36px!important}.bola i{font-size:12px;letter-spacing:-.04em}.praca small{letter-spacing:-.05em}#canto h1{font-size:16px}#resumo{font-size:12px}#resumo span::before{width:8px;height:8px;margin-right:4px}nav button{font-size:16px;padding:8px}}
+@media(min-width:600px){#salao{--fila:84px}.praca button{--h:54px}}
+</style>
+<main>
+  <div id="instalar" hidden><span>Antes de usar: toque em Compartilhar e em “Adicionar à Tela de Início”. Depois abra sempre pelo ícone.</span><button id="instalarOk">Fechar</button></div>
+  <section id="telaMesas" aria-label="Mapa de mesas"><div id="salao">
+    <header id="canto"><h1>Parquinho</h1><div id="resumo" role="status"></div></header>
+    <div class="praca" id="p1"><h2>Praça 1</h2></div>
+    <div class="praca" id="p2"><h2>Praça 2</h2></div>
+    <div class="praca" id="p3"><h2>Praça 3</h2></div>
+    <div class="praca" id="p4"><h2>Praça 4</h2></div>
+    <div id="aqui">Você está aqui</div>
+  </div></section>
+
+  <style>
+  #telaCriancas{padding:6px 8px 0}
+  #telaCriancas h2{font-size:22px;margin:22px 0 10px}
+  #telaCriancas li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--sala);border:2px solid var(--parede);border-radius:18px;padding:12px 12px 12px 16px;margin-bottom:10px}
+  #telaCriancas .quem{background:none;padding:0;text-align:start;min-height:48px;font-weight:500;color:var(--claro);font-size:16px}
+  #telaCriancas .quem b{display:block;color:#fff;font-size:21px;font-weight:800;line-height:1.15;overflow-wrap:anywhere}
+  #telaCriancas li>button:last-child{min-width:112px}
+  #telaCriancas .vazio{color:var(--claro)}
+  </style>
+  <section id="telaCriancas" hidden>
+    <h1>Crianças</h1>
+    <h2>No parquinho</h2><p class="vazio" id="semAtivas">Nenhuma criança agora. Toque em Mesas para adicionar.</p><ul id="ativas"></ul>
+    <h2>Já saíram</h2><p class="vazio" id="semSaidas">Quem você encerrar aparece aqui com o tempo total.</p><ul id="saidas"></ul>
+  </section>
+</main>
+
+<style>
+nav{position:fixed;inset:auto 0 0;background:#000;border-top:1px solid var(--parede);padding:8px 12px calc(8px + var(--base));display:grid;grid-template-columns:1fr 1fr;gap:8px;z-index:2}
+nav button{background:none;color:var(--claro);font-size:18px;min-height:52px}
+nav button[aria-current=page]{background:var(--mesa);color:#fff}
+.sol{background:var(--sol);color:var(--ink)}
+.vai-bt{background:#127a43;color:#fff}
+.leve{background:var(--mesa);color:#fff}
+.fim-bt{background:var(--fim);color:#fff}
+</style>
+<nav><button id="abaMesas" aria-current="page">Mesas</button><button id="abaCriancas">Crianças</button></nav>
+
+<style>
+dialog{border:0;padding:0;margin:0;color:#fff;background:#000}
+#mesa{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;overflow-y:auto;-webkit-overflow-scrolling:touch}
+#mesa>div:not(#recado){max-width:600px;margin:auto;padding:0 16px calc(40px + var(--base))}
+#mesaTopo{display:flex;align-items:center;justify-content:space-between;gap:12px;position:sticky;top:0;background:#000;padding:calc(12px + var(--topo)) 0 12px;z-index:1}
+#mesaTopo h2{font-size:34px}
+.ficha{border-radius:22px;padding:18px;margin-bottom:14px;background:#fff;color:var(--ink)}
+.ficha.pausa{background:var(--sol);color:var(--ink)}
+.ficha.fim{background:var(--fim);color:#fff}
+.ficha header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.ficha h3{font-size:26px;overflow-wrap:anywhere}
+.ficha .corrige{background:none;padding:0 4px;min-height:44px;margin:-8px 0;text-decoration:underline;text-underline-offset:3px;font-size:16px}
+.ficha .tempo{font-size:clamp(56px,19vw,84px);font-weight:800;line-height:1.05}
+.ficha .acoes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.ficha .acoes button{min-height:58px;font-size:19px;background:var(--ink);color:#fff}
+.ficha.fim .acoes button{background:#fff;color:var(--ink)}
+.ficha .acoes .fora,.ficha.fim .acoes .fora{background:#0000;color:inherit;border:2px solid currentColor}
+form{display:grid;gap:14px;padding-top:6px}
+form h3{font-size:22px}
+form label{display:grid;gap:6px;font-weight:700}
+input,select{width:100%;min-height:56px;padding:10px 14px;border:2px solid var(--parede);border-radius:14px;background:var(--sala);font-size:20px;font-weight:600;-webkit-appearance:none;appearance:none}
+fieldset{border:0;margin:0;padding:0}legend{font-weight:700;padding:0 0 6px}
+.tempos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.tempos button{padding:8px 4px;min-height:62px;font-size:20px;background:var(--mesa);color:#fff}
+.tempos button[aria-pressed=true]{background:#fff;color:var(--ink)}
+form>.vai-bt{min-height:62px;font-size:22px}
+#corrigir{position:fixed;inset:0;margin:auto;width:min(92vw,480px);height:max-content;max-height:90%;overflow-y:auto;border:2px solid var(--parede);border-radius:22px;padding:20px;background:var(--sala)}
+#corrigir::backdrop{background:#000000b3}
+.par{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#recado{position:fixed;inset:auto 16px calc(84px + var(--base));margin:auto;max-width:520px;display:flex;align-items:center;justify-content:space-between;gap:10px;background:#34363f;color:#fff;border-radius:16px;padding:10px 10px 10px 18px;min-height:60px;font-weight:600;z-index:5}
+#recado button{background:none;color:var(--sol);flex:none}
+#mesa #recado{bottom:calc(20px + var(--base))}
+#acabou{position:fixed;inset:0;margin:auto;width:min(92vw,480px);height:max-content;border-radius:26px;background:var(--fim);color:#fff;padding:28px 22px 22px;text-align:center}
+#acabou::backdrop{background:#000000cc}
+#acabou h2{font-size:26px}
+#acabou ul{margin:14px 0 22px}#acabou li{font-size:20px;font-weight:600;margin-top:10px}
+#acabou li b{display:block;font-size:44px;font-weight:800;line-height:1.05;overflow-wrap:anywhere}
+#acabou button{background:#fff;color:var(--ink);width:100%;min-height:62px;font-size:22px}
+</style>
+<dialog id="mesa" aria-labelledby="mesaTit"><div>
+  <div id="mesaTopo"><h2 id="mesaTit"></h2><button id="mesaFecha" class="leve">Voltar ao mapa</button></div>
+  <div id="fichas"></div>
+  <form id="nova" autocomplete="off">
+    <h3 id="novaTit">Adicionar criança</h3>
+    <label>Nome da criança<input id="nome" maxlength="30" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
+    <fieldset><legend>Tempo</legend><div class="tempos" id="tempos"></div></fieldset>
+    <button class="vai-bt">Começar o tempo</button>
+  </form>
+</div></dialog>
+
+<dialog id="corrigir" aria-labelledby="corrTit"><form id="formCorr" autocomplete="off">
+  <h3 id="corrTit">Corrigir</h3>
+  <label>Nome da criança<input id="corrNome" maxlength="30" autocapitalize="words" autocorrect="off" spellcheck="false"></label>
+  <label>Mesa<select id="corrMesa"></select></label>
+  <label>Tempo<select id="corrTempo"></select></label>
+  <div class="par"><button type="button" class="leve" id="corrNao">Cancelar</button><button class="vai-bt">Salvar</button></div>
+</form></dialog>
+
+<dialog id="acabou" aria-labelledby="acabouTit"><h2 id="acabouTit">Acabou o tempo</h2><ul id="acabouLista"></ul><button id="acabouOk">Entendi</button></dialog>
+<div id="recado" role="status" hidden><span id="recadoTxt"></span><button id="recadoBt" hidden>Desfazer</button></div>
+
 <script>
-// tira a cópia que o celular guardava para abrir sem internet
-navigator.serviceWorker?.getRegistrations().then(l=>l.forEach(r=>r.unregister())).catch(()=>{});
-self.caches?.keys().then(l=>l.forEach(k=>caches.delete(k))).catch(()=>{});
+{
+/* ===== MAPA DE MESAS =====
+   O salão é mostrado como a moça vê do parquinho: ele fica à esquerda, a praça 3 em cima e a praça 1 embaixo.
+   Cada linha: praça, número da mesa, coluna, fileira, formato.
+   As praças 1, 2 e 3 têm colunas de 0 a 3; a praça 4, de 0 a 1. A fileira 0 é a de cima; pode ser quebrada (.5).
+   Formato: q = quadrada, r = redonda, a = alta, g = grande. Mudou o salão? Mude só esta lista. */
+const MAPA=`
+3 36 0   0   a
+3 33 1   0   r
+3 32 2   0   r
+3 31 3   0   q
+3 28 0   1   a
+3 29 1   1   r
+3 30 2   1   r
+3 22 3   1   q
+3 24 1.5 2   r
+3 21 3   2   q
+2 26 0   0   a
+2 17 1   0   r
+2 20 3   0   q
+2 18 2   .5  r
+2 15 0   1   r
+2 16 1   1   r
+2 19 3   1   q
+1 14 0   0   a
+1 12 1   0   a
+1 10 2   0   a
+1  6 0   1   a
+1  7 1   1   q
+1  8 2   1   q
+1  4 1   2   q
+1  2 1   3   q
+4 37 0   0   q
+4 47 1   0   g
+4 40 0   2.2 q
+4 43 0   4.4 q
+4 42 1   4.4 a
+4 44 0   6.6 q
+4 39 1   6.6 a
+`.trim().split('\n').map(l=>{const [p,n,x,y,f]=l.trim().split(/\s+/);return {p,n,x:+x,y:+y,f}});
+const MESAS=MAPA.map(m=>m.n).sort((a,b)=>a-b);
+
+const $=i=>document.getElementById(i);
+const el=(t,p,...k)=>{const e=document.createElement(t);Object.assign(e,p);e.append(...k);return e};
+const limpa=s=>String(s??'').replace(/\s+/g,' ').trim();
+const MIN=6e4,GUARDA=16*36e5; // quem saiu some da lista depois de 16 horas
+
+/* ---------- dados: ficam só neste aparelho ----------
+   criança = {id, mesa, nome, inicio, soma, desde, limite, avisado, fim}
+   O tempo sai da hora marcada, então continua certo com o app fechado. */
+const LS='parquinho.v1';
+const TEMPOS=[30,60]; // minutos que a moça pode escolher
+let criancas=[],escolha=TEMPOS[0],mesaAberta=null,corrigindo=null,salvou=true;
+function le(){try{const d=JSON.parse(localStorage.getItem(LS))||{};criancas=(d.criancas||[]).filter(c=>!c.fim||Date.now()-c.fim<GUARDA);if(TEMPOS.includes(d.escolha))escolha=d.escolha}catch{}}
+function salva(){try{localStorage.setItem(LS,JSON.stringify({criancas,escolha}));salvou=true}catch{if(salvou)recado('Este aparelho não está guardando os dados. Não feche o app.');salvou=false}}
+const tempo=c=>c.soma+(c.desde?Math.max(0,Date.now()-c.desde):0);
+const dentro=()=>criancas.filter(c=>!c.fim);
+const daMesa=m=>dentro().filter(c=>c.mesa===m).sort((a,b)=>a.inicio-b.inicio);
+const estourou=c=>c.limite>0&&tempo(c)>=c.limite*MIN;
+const estado=c=>estourou(c)?'fim':c.desde?'vai':'pausa';
+
+const p2=n=>String(n).padStart(2,'0');
+function relogio(ms){const s=Math.floor(ms/1000),h=Math.floor(s/3600);return (h?h+':'+p2(Math.floor(s/60)%60):Math.floor(s/60))+':'+p2(s%60)}
+function curto(ms){const m=Math.floor(ms/MIN);return m<60?relogio(ms):Math.floor(m/60)+'h'+p2(m%60)}
+const hora=t=>new Date(t).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+const minutos=n=>n<60?n+' min':n%60?Math.floor(n/60)+'h'+p2(n%60):n===60?'1 hora':n/60+' horas';
+function detalhe(c){const t=tempo(c),l=c.limite*MIN,p=c.desde?'':'Em pausa. ';
+  if(!c.limite)return p+'Entrou às '+hora(c.inicio);
+  return p+(t>=l?'Passou '+relogio(t-l)+' de '+minutos(c.limite):'Faltam '+relogio(l-t+999)+' de '+minutos(c.limite))}
+
+/* ---------- ações ---------- */
+function muda(f){f();salva();desenha();acorda()}
+const pausa=c=>muda(()=>{if(c.desde){c.soma=tempo(c);c.desde=0}else c.desde=Date.now()});
+function encerra(c){const antes={...c};muda(()=>{c.soma=tempo(c);c.desde=0;c.fim=Date.now()});
+  recado(c.nome+' saiu com '+relogio(c.soma)+'.',()=>muda(()=>Object.assign(c,antes)))}
+const volta=c=>muda(()=>{c.fim=0}); // volta em pausa, com o tempo que tinha
+const mais=(c,n)=>muda(()=>{c.limite+=n;c.avisado=false}); // soma no tempo combinado: 30 min vira 1 hora
+
+let some;
+function recado(t,desfaz){const casa=$('mesa').open?$('mesa'):document.body;casa.append($('recado'));$('recadoTxt').textContent=t;$('recadoBt').hidden=!desfaz;
+  $('recadoBt').onclick=()=>{$('recado').hidden=true;desfaz()};$('recado').hidden=false;clearTimeout(some);some=setTimeout(()=>$('recado').hidden=true,desfaz?8000:5000)}
+
+/* ---------- mapa ---------- */
+function bolaDe(m){const l=daMesa(m),b=el('button',{type:'button',onclick:()=>abre(m)});
+  const e=l.map(estado),k=!l.length?'':e.includes('fim')?'fim':e.includes('vai')?'vai':'pausa';
+  // com mais de uma criança, a bola mostra o tempo de quem está há mais tempo
+  const c=l.filter(x=>estado(x)===k).sort((a,b)=>tempo(b)-tempo(a))[0],bola=el('span',{className:'bola'},el('b',{textContent:m}));
+  b.className=k;
+  if(c){const i=el('i',{textContent:curto(tempo(c))});i.dataset.curto=c.id;bola.append(i)}
+  b.append(bola);
+  // o primeiro nome de até duas crianças; nome comprido usa letra menor para não cortar
+  if(c)b.append(el('small',{},...[c,...l.filter(x=>x!==c)].slice(0,2).map(x=>{const n=x.nome.split(' ')[0],e=el('span',{textContent:n});e.style.fontSize=(n.length<7?15:n.length<9?13:11)+'px';return e})));
+  if(l.length>1)b.classList.add('dois');
+  if(l.length>2)b.append(el('u',{textContent:l.length})); // quantas crianças nessa mesa
+  b.setAttribute('aria-label','Mesa '+m+(l.length?': '+l.map(x=>x.nome+(estado(x)==='fim'?', tempo acabou':x.desde?', brincando':', em pausa')).join('; '):', livre'));
+  return b}
+function mapa(){for(const p of ['1','2','3','4'])$('p'+p).replaceChildren($('p'+p).firstElementChild,...MAPA.filter(m=>m.p===p).map(m=>{const b=bolaDe(m.n);b.classList.add('f-'+m.f);b.style.left=(m.x+.5)/(p==='4'?2:4)*100+'%';b.style.top='calc(var(--cab) + 2px + var(--fila)*'+m.y+')';return b}))}
+
+/* ---------- lista de crianças ---------- */
+function listas(){
+  const a=dentro().sort((x,y)=>x.nome.localeCompare(y.nome,'pt-BR')),s=criancas.filter(c=>c.fim).sort((x,y)=>y.fim-x.fim);
+  $('semAtivas').hidden=!!a.length;$('semSaidas').hidden=!!s.length;
+  $('ativas').replaceChildren(...a.map(c=>{const t=el('span',{textContent:relogio(tempo(c))});t.dataset.longo=c.id;
+    return el('li',{},el('button',{type:'button',className:'quem',onclick:()=>abre(c.mesa)},el('b',{textContent:c.nome}),'Mesa '+c.mesa+(estourou(c)?', acabou: ':', '),t),
+      el('button',{type:'button',className:c.desde?'sol':'vai-bt',textContent:c.desde?'Pausar':'Continuar',ariaLabel:(c.desde?'Pausar ':'Continuar ')+c.nome,onclick:()=>pausa(c)}))}));
+  $('saidas').replaceChildren(...s.map(c=>el('li',{},el('div',{className:'quem'},el('b',{textContent:c.nome+': '+relogio(c.soma)}),'Mesa '+c.mesa+', das '+hora(c.inicio)+' às '+hora(c.fim)),
+    el('button',{type:'button',className:'leve',textContent:'Voltou',ariaLabel:c.nome+' voltou ao parquinho',onclick:()=>{volta(c);abre(c.mesa)}}))));
+}
+
+/* ---------- uma mesa ---------- */
+function abre(m){mesaAberta=m;$('nova').reset();mostraTempos();desenha();if(!$('mesa').open)$('mesa').showModal();$('mesa').scrollTop=0;if(!daMesa(m).length)$('nome').focus();else $('mesaFecha').focus()}
+$('mesaFecha').onclick=()=>$('mesa').close();
+$('mesa').addEventListener('close',()=>{mesaAberta=null;document.body.append($('recado'))});
+function fichas(){if(mesaAberta===null)return;const l=daMesa(mesaAberta);
+  $('mesaTit').textContent='Mesa '+mesaAberta;$('novaTit').textContent=l.length?'Adicionar outra criança':'Adicionar criança';
+  $('fichas').replaceChildren(...l.map(c=>{const e=estado(c),t=el('div',{className:'tempo',textContent:relogio(tempo(c))}),d=el('p',{textContent:detalhe(c)});t.dataset.longo=d.dataset.det=c.id;
+    return el('article',{className:'ficha '+e},el('header',{},el('h3',{textContent:c.nome}),el('button',{type:'button',className:'corrige',textContent:'Corrigir',ariaLabel:'Corrigir '+c.nome,onclick:()=>corrige(c)})),t,d,
+      el('div',{className:'acoes'},...(e==='fim'?TEMPOS.map(n=>el('button',{type:'button',textContent:'Mais '+minutos(n),onclick:()=>mais(c,n)})):[]),
+        el('button',{type:'button',textContent:c.desde?'Pausar':'Continuar',onclick:()=>pausa(c)}),el('button',{type:'button',className:'fora',textContent:'Encerrar',onclick:()=>encerra(c)})))}));
+}
+function mostraTempos(){$('tempos').replaceChildren(...TEMPOS.map(v=>{const b=el('button',{type:'button',textContent:minutos(v),onclick:()=>{escolha=v;salva();mostraTempos()}});b.setAttribute('aria-pressed',v===escolha);return b}))}
+$('nova').onsubmit=e=>{e.preventDefault();const nome=limpa($('nome').value);
+  if(!nome){$('nome').focus();return recado('Escreva o nome da criança.')}
+  const limite=escolha;
+  const t=Date.now();$('nova').reset();document.activeElement?.blur();
+  muda(()=>criancas.push({id:t.toString(36)+Math.random().toString(36).slice(2,6),mesa:mesaAberta,nome,inicio:t,soma:0,desde:t,limite,avisado:false,fim:0}));
+  $('mesa').scrollTop=0};
+
+/* ---------- corrigir nome, mesa ou tempo ---------- */
+function corrige(c){corrigindo=c;$('corrNome').value=c.nome;$('corrMesa').replaceChildren(...MESAS.map(m=>el('option',{value:m,textContent:'Mesa '+m})));$('corrMesa').value=c.mesa;$('corrTempo').replaceChildren(...[...new Set([...TEMPOS,c.limite])].sort((a,b)=>a-b).map(n=>el('option',{value:n,textContent:n?minutos(n):'Sem limite'})));$('corrTempo').value=c.limite;$('corrigir').showModal()}
+$('corrNao').onclick=()=>$('corrigir').close();
+$('formCorr').onsubmit=e=>{e.preventDefault();const c=corrigindo,nome=limpa($('corrNome').value);if(!nome)return $('corrNome').focus();
+  $('corrigir').close();
+  muda(()=>{c.nome=nome;c.mesa=$('corrMesa').value||c.mesa;const l=Number($('corrTempo').value);if(l!==c.limite){c.limite=l;c.avisado=false}mesaAberta=c.mesa})};
+
+/* ---------- aviso de tempo acabado ---------- */
+let som;
+addEventListener('pointerdown',()=>{try{som??=new (window.AudioContext||window.webkitAudioContext)();som.resume()}catch{}},true);
+function toca(){try{if(som?.state!=='running')return;[0,.2,.4].forEach((t,i)=>{const o=som.createOscillator(),g=som.createGain(),q=som.currentTime+t;o.frequency.value=[784,988,1319][i];o.type='triangle';g.gain.setValueAtTime(.0001,q);g.gain.exponentialRampToValueAtTime(.6,q+.02);g.gain.exponentialRampToValueAtTime(.0001,q+.19);o.connect(g).connect(som.destination);o.start(q);o.stop(q+.2)})}catch{}}
+let avisando=[],ultimo=0;
+function confereFim(){
+  const novos=dentro().filter(c=>c.desde&&!c.avisado&&estourou(c)&&!avisando.includes(c.id));
+  if(novos.length){avisando.push(...novos.map(c=>c.id));desenha();
+    $('acabouLista').replaceChildren(...avisando.map(i=>criancas.find(c=>c.id===i)).filter(Boolean).map(c=>el('li',{},el('b',{textContent:c.nome}),'Mesa '+c.mesa+', '+minutos(c.limite))));
+    if(!$('acabou').open)$('acabou').showModal();ultimo=0}
+  if($('acabou').open&&Date.now()-ultimo>6000){ultimo=Date.now();toca()} // insiste até tocar em Entendi
+}
+$('acabou').addEventListener('close',()=>{const l=avisando;avisando=[];muda(()=>criancas.forEach(c=>{if(l.includes(c.id))c.avisado=true}))});
+$('acabouOk').onclick=()=>$('acabou').close();
+
+/* ---------- tela acesa enquanto alguém brinca ---------- */
+let luz=null,pedindo=false;
+async function acorda(){const quer=!document.hidden&&dentro().some(c=>c.desde);
+  if(!quer){luz?.release().catch(()=>{});luz=null;return}
+  if(luz||pedindo||!navigator.wakeLock)return;pedindo=true;
+  try{luz=await navigator.wakeLock.request('screen');luz.addEventListener('release',()=>luz=null)}catch{}pedindo=false}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){desenha();confereFim()}acorda()});
+addEventListener('pointerup',acorda);
+
+/* ---------- desenhar ---------- */
+function desenha(){const d=dentro(),q=k=>d.filter(c=>estado(c)===k).length;
+  $('resumo').replaceChildren(...(d.length?[['vai',' brincando'],['pausa',' em pausa'],['fim',q('fim')>1?' acabaram':' acabou']].filter(([k])=>q(k)).map(([k,t])=>el('span',{className:k,textContent:q(k)+t})):['Toque na mesa da criança.']));
+  $('abaCriancas').textContent=d.length?'Crianças ('+d.length+')':'Crianças';mapa();listas();fichas()}
+let antes='';
+function passa(){
+  const por=new Map(criancas.map(c=>[c.id,c]));
+  document.querySelectorAll('[data-curto],[data-longo],[data-det]').forEach(e=>{const s=e.dataset,c=por.get(s.curto||s.longo||s.det);if(c)e.textContent=s.curto?curto(tempo(c)):s.longo?relogio(tempo(c)):detalhe(c)});
+  const agora=dentro().map(estado).join();if(agora!==antes){antes=agora;desenha()}
+  confereFim()}
+function aba(c){$('telaMesas').hidden=c;$('telaCriancas').hidden=!c;$('abaMesas').toggleAttribute('aria-current',!c);$('abaCriancas').toggleAttribute('aria-current',c);$(c?'abaCriancas':'abaMesas').setAttribute('aria-current','page');scrollTo(0,0)}
+$('abaMesas').onclick=()=>aba(false);$('abaCriancas').onclick=()=>aba(true);
+addEventListener('storage',e=>{if(e.key===LS){le();desenha()}});
+
+/* ---------- começo ---------- */
+le();desenha();confereFim();setInterval(passa,250);acorda();
+if(top===self){
+  navigator.storage?.persist?.().catch(()=>{});
+  navigator.serviceWorker?.register('sw.js').catch(()=>{});
+  // No iPhone, o Safari e o ícone da tela inicial guardam dados separados: pede para instalar antes
+  if(/iPhone|iPad/.test(navigator.userAgent)&&!navigator.standalone)$('instalar').hidden=false;
+}
+$('instalarOk').onclick=()=>$('instalar').hidden=true;
+// dentro do Claude, uma versão nova recarrega a página: devolve a mesa e o nome que estavam na tela
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({mesa:mesaAberta,nome:$('nome').value}));
+hot?.ready?.(d=>{if(d?.mesa!=null&&MESAS.includes(d.mesa)){abre(d.mesa);$('nome').value=d.nome||'';}});
+}
 </script>
 </body>
 </html>
