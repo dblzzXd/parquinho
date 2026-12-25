@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Pedidos Amado Camarão</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0f1a33;color:#fff;font:16px system-ui,sans-serif;padding-bottom:90px}
+header{position:sticky;top:0;background:#0f1a33;padding:8px;z-index:2;border-bottom:2px solid #e0343c}
+input,select,button{font:inherit;border-radius:10px;border:0;padding:11px}
+input{background:#fff;color:#111;width:100%}
+button{background:#26365e;color:#fff;cursor:pointer}button.on,.go{background:#e0343c;color:#fff;font-weight:700}
+.row{display:flex;gap:6px;margin-top:6px}.chips{display:flex;gap:6px;overflow-x:auto;margin-top:6px}.chips button{white-space:nowrap}
+main{padding:8px}.card{background:#1a2747;border-radius:12px;padding:10px;margin-bottom:8px}
+.pr{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+#aviso{font-size:13px;padding:6px 8px;border-radius:8px;margin-top:6px;background:#7a5200}#aviso.ok{background:#175c36}
+#barra{position:fixed;left:0;right:0;bottom:0;padding:10px;background:#0f1a33}#barra button{width:100%;padding:15px}
+dialog{width:min(520px,96vw);max-height:88vh;background:#1a2747;color:#fff;border:0;border-radius:14px;padding:12px}dialog::backdrop{background:#000a}
+.old{outline:3px solid #ffb000}small{color:#b9c3dd}[hidden]{display:none!important}
+</style></head><body>
+<header>
+ <div class="row" style="margin:0"><button id="tG" class="on">Garçom</button><button id="tC">Cozinha</button><button id="tB">Bar</button></div>
+ <div id="aviso">Conectando…</div>
+ <div id="topoG"><div class="row"><input id="mesa" inputmode="numeric" placeholder="Mesa"></div>
+ <div class="row"><input id="busca" type="search" placeholder="Buscar prato ou bebida"></div><div class="chips" id="cats"></div></div>
+</header>
+<main id="lista"></main>
+<div id="barra"><button class="go" id="ver">Ver pedido</button></div>
+<dialog id="dlg"></dialog>
+<script>
+window.__db=new Promise(r=>window.__pronto=r);
+const MENU=[{"c": "Entradas", "bar": 0, "i": [{"n": "Caldinho", "p": [16], "o": ["Camarão", "Feijão", "Peixe"]}, {"n": "Caldo de Frutos do Mar", "p": [20]}, {"n": "Pastel", "p": [46], "o": ["Siri", "Carne de Sol Cremosa", "Camarão com Catupiry"]}, {"n": "Filé com Fritas", "p": [74]}, {"n": "Carne de Sol com Macaxeira Frita", "p": [64]}, {"n": "Picanha em Tiras com Macaxeira Cozida", "p": [94]}, {"n": "Escondidinho de Carne de Sol", "p": [26]}, {"n": "Escondidinho de Camarão", "p": [29]}, {"n": "Fritas", "p": [37]}, {"n": "Frango à Passarinho", "p": [48]}, {"n": "Isca de Peixe", "p": [59]}, {"n": "Isca de Frango", "p": [58]}, {"n": "Bolinho de Bacalhau", "p": [69]}, {"n": "Camarão Crocante", "p": [74]}, {"n": "Camarão Alho e Óleo", "p": [79]}, {"n": "Camarão Empanado Panko", "p": [86]}, {"n": "Espeto de Camarão", "p": [68]}, {"n": "Espeto de Polvo", "p": [74]}, {"n": "Casquinha de Siri", "p": [26]}, {"n": "Filé ao Molho Madeira", "p": [79]}, {"n": "Chapinha de Frutos do Mar", "p": [98]}, {"n": "Carpaccio de Carne", "p": [62]}, {"n": "Frango com Brócolis na Chapa", "p": [54]}]}, {"c": "Camarão", "bar": 0, "i": [{"n": "Moqueca de Camarão (arroz e pirão)", "p": [74, 138, 192]}, {"n": "Camarão Trufado (arroz branco e purê)", "p": [74, 138, 192]}, {"n": "Chiclete de Camarão (arroz e batata salteada)", "p": [74, 138, 192]}, {"n": "Camarãozada ao Coco (arroz e pirão)", "p": [74, 138, 192]}, {"n": "Strogonoff de Camarão (arroz e batata palha)", "p": [74, 138, 192]}, {"n": "Camarão à Parmegiana (espaguete)", "p": [74, 138, 192]}, {"n": "Fetuccine de Camarão ao Alho e Óleo", "p": [74, 138, 192]}, {"n": "Fetuccine de Camarão ao Molho Pomodoro", "p": [74, 138, 192]}, {"n": "Camarão Thermidor (arroz e fritas)", "p": [74, 138, 192]}, {"n": "Espaguete Amado Camarão", "p": [74, 138, 192]}, {"n": "Camarão La Rue (arroz à grega e purê)", "p": [74, 138, 192]}, {"n": "Camarão Cremoso (arroz e batata palha)", "p": [74, 138, 192]}, {"n": "Camarão com Brócolis (arroz de alho e purê)", "p": [74, 138, 192]}, {"n": "Camarão à Provençal (arroz do tacho e batata sautée)", "p": [74, 138, 192]}]}, {"c": "Risotos e arroz", "bar": 0, "i": [{"n": "Risoto de Camarão", "p": [74], "o": ["Catupiri", "Bacon", "Limão Siciliano"]}, {"n": "Arroz de Frutos do Mar", "p": [78]}, {"n": "Arroz de Polvo", "p": [76]}]}, {"c": "Peixe", "bar": 0, "i": [{"n": "Peixe à Belle Meunière (arroz e purê)", "p": [74, 138, 192]}, {"n": "Salmão ao Molho de Alcaparras (brócolis, arroz de alho e purê)", "p": [74, 138, 192]}, {"n": "Salmão Grelhado (arroz e batata salteada)", "p": [74, 138, 192]}, {"n": "Peixada (arroz, pirão e farofa)", "p": [74, 138, 192]}, {"n": "Peixe ao Molho de Camarão (arroz e purê)", "p": [74, 138, 192]}]}, {"c": "Frango", "bar": 0, "i": [{"n": "Frango com Legumes (arroz e purê)", "p": [59, 108, 147]}, {"n": "Frango à Cubana (arroz, banana à milanesa e fritas)", "p": [59, 108, 147]}, {"n": "Frango à Parmegiana (arroz e purê)", "p": [59, 108, 147]}, {"n": "Strogonoff de Frango (arroz e batata palha)", "p": [59, 108, 147]}]}, {"c": "Filé Mignon", "bar": 0, "i": [{"n": "Filé Strogonoff (arroz e batata palha)", "p": [74, 138, 192]}, {"n": "Filé à Moraes (arroz do tacho e batata salteada)", "p": [74, 138, 192]}, {"n": "Filé Alfredo (fettuccine)", "p": [74, 138, 192]}, {"n": "Filé Pomodoro (espaguete e purê)", "p": [74, 138, 192]}, {"n": "Filé à Parmegiana (espaguete)", "p": [74, 138, 192]}, {"n": "Filé à Poivre (arroz do molho e batata salteada)", "p": [74, 138, 192]}, {"n": "Filé Duo (arroz e purê)", "p": [74, 138, 192]}, {"n": "Filé ao Molho Madeira (arroz e purê)", "p": [74, 138, 192]}, {"n": "Filé Quatro Queijos (arroz e fritas)", "p": [74, 138, 192]}, {"n": "Filé Oswaldo Aranha", "p": [74, 138, 192]}]}, {"c": "Chapas", "bar": 0, "i": [{"n": "Camarão com Legumes Fatiados, arroz e fritas", "p": [138, 182]}, {"n": "Peixe Branco com Camarão e Legumes, arroz e purê", "p": [144, 191]}, {"n": "Camarão com Brócolis, arroz e fritas", "p": [138, 182]}, {"n": "Camarão, Lula, Polvo, Lagostim e Peixe", "p": [184, 251]}, {"n": "Picanha Argentina", "p": [169, 228]}, {"n": "Peixe e Polvo, arroz e batatas salteadas", "p": [159, 213]}, {"n": "Carne de Sol Sertaneja", "p": [128, 167]}, {"n": "Salmão e Legumes Grelhados", "p": [154, 206]}, {"n": "Salmão, Camarão e Brócolis", "p": [164, 221]}, {"n": "Filé em Tiras, Frango e Legumes", "p": [128, 167]}, {"n": "Filé em Tiras, Pimentões e Cebola", "p": [138, 182]}]}, {"c": "Especiais", "bar": 0, "i": [{"n": "Mariscada", "p": [179, 243]}, {"n": "Tilápia Crocante", "p": [147, 195]}, {"n": "Filé de Peixe na Tábua", "p": [147, 195]}, {"n": "Lasanha Bolonhesa", "p": [108, 147]}, {"n": "Lasanha de Camarão com Molho Branco", "p": [128, 167]}, {"n": "Carne de Sol na Nata", "p": [128, 167]}, {"n": "Carne de Sol com Banana à Milanesa", "p": [128, 167]}]}, {"c": "Saladas", "bar": 0, "i": [{"n": "Salada Amada", "p": [69]}, {"n": "Salada Salmão e Manga", "p": [69]}, {"n": "Salada Tropical", "p": [54]}]}, {"c": "Kids", "bar": 0, "i": [{"n": "Prato Kids", "p": [48], "o": ["Peixe, legumes e arroz", "Frango, arroz e purê", "Mignon com espaguete", "Frango com macaxeira"]}]}, {"c": "Sobremesas", "bar": 0, "i": [{"n": "Pudim de Leite", "p": [19]}, {"n": "Petit Gateau com Sorvete", "p": [39]}, {"n": "Mousse de Chocolate", "p": [19]}, {"n": "Cheesecake de Morango", "p": [39]}]}, {"c": "Drinks", "bar": 1, "i": [{"n": "Sweet Highball", "p": [36]}, {"n": "Johnnie Highball", "p": [36]}, {"n": "Citrus Highball", "p": [36]}, {"n": "Tropical Highball", "p": [36]}, {"n": "Tanqueray Tonic", "p": [36]}, {"n": "Tanqueray Triplo T", "p": [36]}, {"n": "Tanqueray 1830", "p": [36]}, {"n": "Tanqueray Combinado", "p": [36]}, {"n": "Ginger Tonic", "p": [36]}, {"n": "Red Exhibition", "p": [36]}, {"n": "Gordon's Pink", "p": [36]}, {"n": "Gordon's Tonic", "p": [36]}, {"n": "Aperol Spritz", "p": [36]}]}, {"c": "Bebidas", "bar": 1, "i": [{"n": "Água sem gás", "p": [8]}, {"n": "Água com gás", "p": [8]}, {"n": "Refrigerante lata", "p": [10]}, {"n": "Água de coco", "p": [10]}, {"n": "H2O / Aquarius", "p": [12]}, {"n": "Suco copo", "p": [14]}, {"n": "Chopp Brahma 300ml", "p": [15]}, {"n": "Chopp Brahma 500ml", "p": [19]}, {"n": "Cerveja zero álcool", "p": [15]}, {"n": "Stella long neck", "p": [15]}, {"n": "Corona long neck", "p": [16]}, {"n": "Heineken long neck", "p": [17]}, {"n": "Stella Artois 600ml", "p": [22]}, {"n": "Spaten 600ml", "p": [20]}, {"n": "Spaten long neck", "p": [14]}, {"n": "Cachaça artesanal", "p": [14]}, {"n": "Caninha com mel", "p": [16]}, {"n": "Vodka Smirnoff", "p": [14]}, {"n": "Vodka importada", "p": [19]}, {"n": "Conhaque", "p": [18]}, {"n": "Campari", "p": [15]}, {"n": "Martini", "p": [18]}, {"n": "Caipirinha", "p": [22]}, {"n": "Caipirosca Smirnoff", "p": [24]}, {"n": "Caipirosca Absolut", "p": [28]}, {"n": "Caipifruta Smirnoff", "p": [28]}, {"n": "Caipifruta Absolut", "p": [32]}, {"n": "Coquetel de frutas", "p": [32]}, {"n": "Café expresso", "p": [8]}, {"n": "Cachaça Caraçuípe Ouro", "p": [16]}, {"n": "Cachaça Caraçuípe Prata", "p": [14]}, {"n": "Cointreau", "p": [24]}, {"n": "Licor 43", "p": [26]}, {"n": "Energético", "p": [22]}, {"n": "Taça de vinho suave", "p": [28]}, {"n": "Taça de vinho seco", "p": [34]}, {"n": "Johnnie Walker Red", "p": [22]}, {"n": "Old Parr", "p": [24]}, {"n": "Chivas", "p": [26]}, {"n": "Johnnie Walker Black", "p": [30]}, {"n": "Buchanan's", "p": [30]}, {"n": "Johnnie Walker Gold", "p": [42]}]}];
+const $=id=>document.getElementById(id);
+const el=(t,txt,cls)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e};
+const botao=(txt,f,cls)=>{const b=el('button',txt,cls);b.type='button';b.onclick=f;return b};
+const le=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const grava=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+let aba='G',cat=MENU[0].c,cart=le('cart',[]),pid=le('pid',null),orders=le('orders',{}),db=null,pronto=false,enviando=false;
+$('mesa').value=le('mesa','');
+$('mesa').oninput=e=>grava('mesa',e.target.value);
+$('busca').oninput=()=>desenha();
+const soma=()=>cart.reduce((s,i)=>s+i.q*i.p,0);
+function add(c,it,k,o){
+ const tam=it.p.length==3?['1 pessoa','2 pessoas','3 pessoas'][k]:it.p.length==2?['2 pessoas','3 pessoas'][k]:'';
+ const n=[it.n,o,tam].filter(Boolean).join(' · ');
+ const a=cart.find(x=>x.n===n&&!x.obs);a?a.q++:cart.push({n,q:1,p:it.p[k],obs:'',bar:!!c.bar});salvaCart();
+}
+function salvaCart(){grava('cart',cart);$('ver').textContent=cart.length?`Ver pedido (${cart.reduce((s,i)=>s+i.q,0)}) · R$ ${soma()}`:'Pedido vazio'}
+function escolhe(c,it,k){
+ if(!it.o){add(c,it,k);return}
+ const d=$('dlg');d.replaceChildren(el('h3',it.n));
+ it.o.forEach(o=>{const r=el('div',null,'row');r.append(botao(o,()=>{add(c,it,k,o);d.close()}));d.append(r)});
+ d.append(botao('Fechar',()=>d.close()));d.showModal();
+}
+const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+function desenha(){
+ $('topoG').hidden=$('barra').hidden=aba!=='G';
+ for(const a of 'GCB')$('t'+a).className=a===aba?'on':'';
+ const L=$('lista');L.replaceChildren();
+ if(aba==='G'){
+  $('cats').replaceChildren(...MENU.map(c=>botao(c.c,()=>{cat=c.c;$('busca').value='';desenha()},c.c===cat?'on':'')));
+  const q=norm($('busca').value.trim());
+  MENU.forEach(c=>c.i.forEach(it=>{
+   if(q?!norm(it.n).includes(q):c.c!==cat)return;
+   const card=el('div',null,'card'),pr=el('div',null,'pr');card.append(el('div',it.n));
+   it.p.forEach((v,k)=>{const rot=it.p.length==3?['1 pes.','2 pes.','3 pes.'][k]:it.p.length==2?['2 pes.','3 pes.'][k]:'Adicionar';
+    const b=botao(`${rot} · R$ ${v}`,()=>{escolhe(c,it,k);if(!it.o){b.textContent='✓ Adicionado';setTimeout(()=>b.textContent=`${rot} · R$ ${v}`,700)}});pr.append(b)});
+   card.append(pr);L.append(card)}));
+  if(!L.children.length)L.append(el('p','Nada encontrado.'));
+ }else{
+  const bar=aba==='B',campo=bar?'okBar':'okCoz';
+  const fila=Object.entries(orders).filter(([,o])=>!o[campo]&&o.itens.some(i=>i.bar===bar)).sort((a,b)=>a[1].t-b[1].t);
+  fila.forEach(([id,o])=>{
+   const min=Math.floor((Date.now()-o.t)/60000),card=el('div',null,'card'+(min>=20?' old':''));
+   card.append(el('h2',`Mesa ${o.mesa}`),el('small',`há ${min} min`));
+   o.itens.filter(i=>i.bar===bar).forEach(i=>{card.append(el('div',`${i.q}× ${i.n}`));if(i.obs)card.append(el('small',`⚠️ ${i.obs}`))});
+   const r=el('div',null,'row');r.append(botao('Pronto',async()=>{
+    if(!confirm(`Mesa ${o.mesa} pronta?`))return;
+    try{if(db)await db.doc('pedidos/'+id).update({[campo]:true});else{o[campo]=true;grava('orders',orders)}desenha()}
+    catch{alert('Não salvou. Tente de novo.')}},'go'));card.append(r);L.append(card)});
+  if(!fila.length)L.append(el('p','Nenhum pedido esperando.'));
+ }
+}
+function ver(){
+ if(!cart.length)return;
+ const d=$('dlg');d.replaceChildren(el('h3',`Mesa ${$('mesa').value||'?'}`));
+ cart.forEach((i,k)=>{const c=el('div',null,'card'),r=el('div',null,'row'),o=el('input');
+  o.placeholder='Observação (ex.: sem cebola)';o.value=i.obs;o.oninput=()=>{i.obs=o.value;grava('cart',cart)};
+  r.append(botao('−',()=>{if(--i.q<1)cart.splice(k,1);salvaCart();cart.length?(d.close(),ver()):d.close()}),botao('+',()=>{i.q++;salvaCart();d.close();ver()}));
+  c.append(el('div',`${i.q}× ${i.n} · R$ ${i.q*i.p}`),o,r);d.append(c)});
+ const r=el('div',null,'row'),env=botao('Enviar pedido',()=>envia(env),'go');r.append(botao('Voltar',()=>d.close()),env);
+ d.append(el('p',`Soma dos itens: R$ ${soma()} (sem couvert e sem taxa)`),r);d.showModal();
+}
+async function envia(b){
+ const mesa=$('mesa').value.trim();
+ if(!mesa){alert('Preencha a mesa.');$('dlg').close();return}
+ if(enviando)return;if(!pronto){alert('Ainda conectando. Tente em alguns segundos.');return}
+ enviando=true;b.textContent='Enviando…';
+ pid=pid||Date.now().toString(36)+Math.random().toString(36).slice(2,7);grava('pid',pid);
+ const o={mesa,t:Date.now(),itens:cart.map(i=>({...i})),okCoz:false,okBar:false};
+ try{
+  if(db)await Promise.race([db.doc('pedidos/'+pid).set(o),new Promise((_,x)=>setTimeout(x,10000))]);
+  else{orders[pid]=o;grava('orders',orders)}
+  cart=[];pid=null;grava('pid',null);salvaCart();$('mesa').value='';grava('mesa','');$('dlg').close();
+  alert(db?'Pedido enviado.':'Guardado SÓ NESTE APARELHO. A cozinha não recebeu.');
+ }catch{alert('ENVIO NÃO CONFIRMADO. Avise a cozinha pessoalmente e confira a internet.');b.textContent='Tentar de novo'}
+ enviando=false;desenha();
+}
+$('ver').onclick=ver;for(const a of 'GCB')$('t'+a).onclick=()=>{aba=a;desenha()};
+const aviso=(t,ok)=>{$('aviso').textContent=t;$('aviso').className=ok?'ok':''};
+salvaCart();desenha();setInterval(()=>{if(aba!=='G')desenha()},30000);
+(async()=>{
+ try{db=await window.__db}catch{db=null}
+ pronto=true;
+ if(!db){aviso('⚠️ TESTE: pedidos ficam só neste aparelho.');return}
+ orders={};aviso('Conectando…');
+ db.collection('pedidos').onSnapshot(s=>{orders={};s.docs.forEach(d=>orders[d.id]=d.data());
+  s.metadata&&s.metadata.fromCache?aviso('⚠️ Sem conexão: a lista pode estar atrasada.'):aviso('Ligado: os pedidos chegam nos outros aparelhos.',true);
+  if(aba!=='G')desenha()},e=>aviso(e.code==='permission-denied'?'⚠️ Falta colar a regra no Firebase. Os pedidos NÃO chegam.':'⚠️ Perdi a conexão. Feche e abra o app.'));
+})();
+</script><dialog id="entrar"><form><h3>Ativar este aparelho</h3><p>Digite a senha dos tablets. É só na primeira vez.</p><input name="senha" type="password" autocomplete="current-password" required><div class="row"><button class="go">Entrar</button></div></form></dialog>
+<script type="module">
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import {getFirestore,doc,collection,query,where,setDoc,updateDoc,onSnapshot} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+const app=initializeApp({
+  "apiKey": "AIzaSyCTQol0Xj06A-m4AL3r540ezeEgI15MUpU",
+  "authDomain": "em-falta.firebaseapp.com",
+  "projectId": "em-falta",
+  "appId": "1:634735104952:web:20e7a9d7b757818af5754d"
+},'pedidos'),auth=getAuth(app),fs=getFirestore(app);
+const db={doc:p=>({set:d=>setDoc(doc(fs,p),d),update:d=>updateDoc(doc(fs,p),d)}),
+ collection:p=>({onSnapshot:(f,e)=>onSnapshot(query(collection(fs,p),where('t','>',Date.now()-864e5)),{includeMetadataChanges:true},f,e)})};
+const d=document.getElementById('entrar'),f=d.querySelector('form'),m=d.querySelector('p');
+d.oncancel=e=>e.preventDefault();
+onAuthStateChanged(auth,u=>{if(u){d.close();window.__pronto(db)}else if(!d.open)d.showModal()});
+f.onsubmit=async e=>{e.preventDefault();m.textContent='Conferindo…';
+ try{await signInWithEmailAndPassword(auth,'tablet@example.com',f.senha.value);f.senha.value=''}
+ catch(x){m.textContent=/network/.test(x.code)?'Sem internet.':/too-many/.test(x.code)?'Muitas tentativas. Espere alguns minutos.':'Senha errada ou acesso recusado.'}};
+</script>
+</body></html>
