@@ -2,8 +2,12 @@ package app.amado.relogio;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -21,14 +25,20 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.TreeSet;
+import java.util.function.IntConsumer;
 
 /** Tela de ajustes: liga e desliga, tamanho, segundos e as marcas de minutos. */
 public class MainActivity extends Activity {
     private static final int SOL = 0xFFFFD91A, CINZA = 0xFF2B2D35;
     private Button liga, segundos;
     private TextView estado;
-    private GridLayout grade;
+    private GridLayout grade, limites;
+    private TextView analista;
+    private Button app, leitura;
 
     private int dp(int v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics())); }
 
@@ -79,7 +89,21 @@ public class MainActivity extends Activity {
         liga = botao(v -> aperta());
         c.addView(liga, linha(dp(20)));
 
-        c.addView(texto("Tamanho", 22, true), linha(dp(32)));
+        c.addView(texto("Analista dos pratos", 26, true), linha(dp(36)));
+        analista = texto("", 17, false);
+        c.addView(analista, linha(dp(6)));
+        leitura = botao(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        c.addView(leitura, linha(dp(12)));
+        app = botao(v -> escolheApp());
+        c.addView(app, linha(dp(10)));
+        c.addView(texto("Conta como atraso a partir de", 18, true), linha(dp(20)));
+        limites = grade(Ajustes.LIMITES, m -> Ajustes.de(this).edit().putInt("limite", m).apply());
+        c.addView(limites, linha(dp(6)));
+        Button lido = botao(v -> mostraLido());
+        pinta(lido, "Ver o que foi lido", false);
+        c.addView(lido, linha(dp(12)));
+
+        c.addView(texto("Tamanho do relógio", 22, true), linha(dp(36)));
         SeekBar s = new SeekBar(this);
         s.setMax(Ajustes.MAIOR - Ajustes.MENOR);
         s.setProgress(Ajustes.tamanho(this) - Ajustes.MENOR);
@@ -96,23 +120,13 @@ public class MainActivity extends Activity {
 
         c.addView(texto("Marcas de minutos", 22, true), linha(dp(32)));
         c.addView(texto("Prato lançado antes da hora da marca já passou desse tempo. Escolha uma ou mais.", 17, false), linha(dp(6)));
-        grade = new GridLayout(this);
-        grade.setColumnCount(4);
-        for (int m : Ajustes.MINUTOS) {
-            Button x = botao(v -> {
-                TreeSet<Integer> l = Ajustes.marcas(this);
-                if (!l.remove(m)) l.add(m);
-                Ajustes.marcas(this, l);
-                desenha();
-            });
-            x.setTag(m);
-            GridLayout.LayoutParams p = new GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f));
-            p.width = 0;
-            p.setMargins(dp(4), dp(4), dp(4), dp(4));
-            grade.addView(x, p);
-        }
+        grade = grade(Ajustes.MINUTOS, m -> {
+            TreeSet<Integer> l = Ajustes.marcas(this);
+            if (!l.remove(m)) l.add(m);
+            Ajustes.marcas(this, l);
+        });
         c.addView(grade, linha(dp(10)));
-        c.addView(texto("Arraste o relógio para mudar de lugar. Um toque mostra ou esconde as marcas. Segurar abre esta tela.", 17, false), linha(dp(28)));
+        c.addView(texto("Arraste o relógio para mudar de lugar. Um toque abre ou fecha o analista; sem mesa aberta, mostra ou esconde as marcas. Segurar abre esta tela.", 17, false), linha(dp(28)));
 
         LinearLayout meio = new LinearLayout(this); // no tablet deitado, a coluna não estica demais
         meio.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -124,7 +138,59 @@ public class MainActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
     }
 
-    @Override protected void onResume() { super.onResume(); Servico.liga(this); desenha(); }
+    private GridLayout grade(int[] valores, IntConsumer f) {
+        GridLayout g = new GridLayout(this);
+        g.setColumnCount(4);
+        for (int m : valores) {
+            Button x = botao(v -> { f.accept(m); desenha(); });
+            x.setTag(m);
+            GridLayout.LayoutParams p = new GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f));
+            p.width = 0;
+            p.setMargins(dp(4), dp(4), dp(4), dp(4));
+            g.addView(x, p);
+        }
+        return g;
+    }
+
+    /** Aplicativos do tablet que têm ícone, em ordem de nome. */
+    private List<ResolveInfo> apps() {
+        PackageManager pm = getPackageManager();
+        List<ResolveInfo> l = new ArrayList<>(pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0));
+        l.removeIf(r -> r.activityInfo.packageName.equals(getPackageName()));
+        l.sort(Comparator.comparing((ResolveInfo r) -> r.loadLabel(pm).toString().toLowerCase()));
+        return l;
+    }
+
+    private void guardaApp(String p) {
+        Ajustes.de(this).edit().putString("app", p).apply();
+        if (Leitor.agora != null) Leitor.agora.escolhe();
+        desenha();
+    }
+
+    private void escolheApp() {
+        List<ResolveInfo> l = apps();
+        String[] n = new String[l.size()];
+        for (int i = 0; i < n.length; i++) n[i] = l.get(i).loadLabel(getPackageManager()).toString();
+        new AlertDialog.Builder(this).setTitle("Qual é o aplicativo de pedidos?").setItems(n, (d, i) -> guardaApp(l.get(i).activityInfo.packageName)).setNegativeButton("Cancelar", null).show();
+    }
+
+    private String nomeDoApp() {
+        try { return getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(Ajustes.app(this), 0)).toString(); }
+        catch (PackageManager.NameNotFoundException e) { return ""; }
+    }
+
+    private void mostraLido() {
+        String tudo = Memoria.lidoResumo + "\n\n" + Memoria.lido;
+        if (Memoria.lido.isEmpty() && Memoria.lidoResumo.isEmpty()) tudo = "Nada foi lido ainda. Abra uma mesa no aplicativo de pedidos, toque em Detalhada e volte aqui.";
+        String t = tudo;
+        new AlertDialog.Builder(this).setTitle("Última leitura").setMessage(t).setPositiveButton("Fechar", null)
+                .setNeutralButton("Copiar", (d, i) -> getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("leitura", t))).show();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (Ajustes.app(this).isEmpty()) for (ResolveInfo r : apps()) if (r.loadLabel(getPackageManager()).toString().trim().equalsIgnoreCase("iMenu")) guardaApp(r.activityInfo.packageName);
+        Servico.liga(this); desenha(); }
 
     private void aperta() {
         if (!Settings.canDrawOverlays(this)) {
@@ -147,5 +213,14 @@ public class MainActivity extends Activity {
             Button x = (Button) grade.getChildAt(i);
             pinta(x, x.getTag() + " min", l.contains((Integer) x.getTag()));
         }
+        for (int i = 0; i < limites.getChildCount(); i++) {
+            Button x = (Button) limites.getChildAt(i);
+            pinta(x, Regras.limite((Integer) x.getTag()), (Integer) x.getTag() == Ajustes.limite(this));
+        }
+        boolean le = Leitor.ligado(this);
+        String nome = nomeDoApp();
+        analista.setText(!le ? "Falta ligar a leitura da tela. Ela lê só o aplicativo de pedidos, e nada sai do tablet." : nome.isEmpty() ? "Falta escolher o aplicativo de pedidos." : !on || !pode ? "Ligue o relógio para o resultado aparecer." : "Pronto. No " + nome + ", abra a mesa e toque em Detalhada.");
+        pinta(leitura, le ? "Leitura da tela: ligada" : "Ligar a leitura da tela", !le);
+        pinta(app, nome.isEmpty() ? "Escolher o aplicativo de pedidos" : "Aplicativo de pedidos: " + nome, nome.isEmpty());
     }
 }

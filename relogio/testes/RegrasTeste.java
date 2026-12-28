@@ -1,0 +1,65 @@
+package app.amado.relogio;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+
+public class RegrasTeste {
+    static final LocalDateTime AGORA = LocalDateTime.of(2026, 12, 28, 19, 39);
+    static int ruins = 0;
+    static Regras.Pedaco p(String t, int x, int y) { int n = 0; for (String s : t.split("\n")) n = Math.max(n, s.length()); return new Regras.Pedaco(t, x, y, x + n * 14, y + 30 * t.split("\n").length); }
+    /** Cada linha é uma fileira; | separa as colunas. */
+    static List<Regras.Pedaco> tela(String... l) {
+        List<Regras.Pedaco> r = new ArrayList<>();
+        for (int i = 0; i < l.length; i++) { String[] c = l[i].split("\\|"); for (int k = 0; k < c.length; k++) if (!c[k].trim().isEmpty()) r.add(p(c[k].trim(), 20 + k * 300, 100 + i * 50)); }
+        return r;
+    }
+    static void ok(String n, LocalDateTime a, List<Regras.Pedaco> l, String quer) {
+        Regras.Tela t = Regras.entende(l, a);
+        StringBuilder b = new StringBuilder(t.mesa);
+        for (Regras.Item i : t.itens) b.append("; ").append(i.nome).append(' ').append(i.relogio()).append(i.saiu ? " saiu" : "");
+        boolean v = b.toString().equals(quer);
+        if (!v) ruins++;
+        System.out.println((v ? "OK  " : "XX  ") + n + (v ? "" : "\n   quer " + quer + "\n   veio " + b));
+    }
+    static void ok(String n, List<Regras.Pedaco> l, String quer) { ok(n, AGORA, l, quer); }
+
+    public static void main(String[] a) {
+        // medidas da tela real do iMenu (1080 de largura)
+        List<Regras.Pedaco> im = new ArrayList<>();
+        im.add(new Regras.Pedaco("Parcial", 494, 12, 586, 48)); im.add(new Regras.Pedaco("Subtotal", 8, 50, 98, 82)); im.add(new Regras.Pedaco("R$ 178,00", 970, 50, 1072, 82)); im.add(new Regras.Pedaco("1", 14, 180, 460, 254)); im.add(new Regras.Pedaco("Total Recebido", 8, 256, 168, 288));
+        String[][] it = {{"FULANO", "19:09:56", "1,000", "CER ORIGINAL 600ML", "R$ 20,00"}, {"FULANO", "19:09:56", "1,000", "CARNE DE SOL C/MACAXEIRA ENT", "R$ 64,00"}, {"BELTRANA", "18:13:32", "2,000", "TACA DE VINHO SECO", "R$ 68,00"}, {"BELTRANA", "19:28:31", "1,000", "CASQUINHA DE SIRI NA MANTEIGA", "R$ 26,00"}};
+        List<Regras.Pedaco> im2 = new ArrayList<>(im);
+        for (int i = 0; i < 4; i++) {
+            int y = 296 + i * 78; String[] c = it[i];
+            im.add(new Regras.Pedaco(c[0], 8, y, 120, y + 37)); im.add(new Regras.Pedaco(c[1], 8, y + 37, 120, y + 74)); im2.add(new Regras.Pedaco(c[0] + "\n" + c[1], 8, y, 120, y + 74));
+            for (List<Regras.Pedaco> k : List.of(im, im2)) { k.add(new Regras.Pedaco(c[2], 136, y + 18, 210, y + 55)); k.add(new Regras.Pedaco(c[3], 224, y + 18, 700, y + 55)); k.add(new Regras.Pedaco(c[4], 956, y + 18, 1072, y + 55)); }
+        }
+        im.add(new Regras.Pedaco("VOLTAR", 0, 1630, 270, 1704)); im.add(new Regras.Pedaco("AGRUPADA", 270, 1630, 540, 1704));
+        String quer = "; Taca de vinho seco 18:13; Cer original 600ml 19:09; Carne de sol c/macaxeira ent 19:09; Casquinha de siri na manteiga 19:28";
+        ok("iMenu detalhada", im, quer); ok("iMenu com garçom e hora num texto só", im2, quer);
+        List<Regras.Pedaco> ag = new ArrayList<>(); for (Regras.Pedaco k : im) if (!k.texto.contains(":")) ag.add(k);
+        ok("iMenu agrupada não tem hora", ag, "");
+        System.out.println("7".equals(Regras.mesaSozinha("MESA 7")) && Regras.mesaSozinha("Transferir mesa 7 agora") == null ? "OK  linha da mesa" : "XX  linha da mesa " + ruins++);
+        ok("hora na mesma linha", tela("Detalhes da mesa 12", "Garçom: Fulano|Abertura 17:40", "Qtd|Produto|Hora|Valor", "1|Moqueca de camarão|18:31|R$ 146,00", "2|Suco de caju|18:52|24,00", "1|Pastel|19:27|46,00", "Total|||216,00"),
+            "12; Moqueca de camarão 18:31; Suco de caju 18:52; Pastel 19:27");
+        ok("hora embaixo do item", tela("Mesa 7", "2x Caipirinha|R$ 50,00", "sem açúcar", "Lançado às 18:10", "1x Peixe frito|R$ 90,00", "Lançado às 19:05", "Total: R$ 140,00"), "7; Caipirinha 18:10; Peixe frito 19:05");
+        ok("hora embaixo, sem quantidade nem preço", tela("Mesa 7", "", "", "Caipirinha", "sem açúcar", "18:10", "", "", "Peixe frito", "19:05"), "7; Caipirinha 18:10; Peixe frito 19:05");
+        ok("hora no título do pedido", tela("Mesa 30", "Pedido 101|18:20|Fulano", "1|Camarão alho e óleo|80,00", "3|Cerveja|45,00", "Pedido 102|19:20|Fulano", "1|Petit gateau|30,00"), "30; Camarão alho e óleo 18:20; Cerveja 18:20; Petit gateau 19:20");
+        ok("título em um texto só", tela("Mesa 30", "Pedido #101 - 28/12/2026 18:20:33 - Fulano", "1 Camarão alho e óleo", "3 Cerveja"), "30; Camarão alho e óleo 18:20; Cerveja 18:20");
+        List<Regras.Pedaco> f = new ArrayList<>(); f.add(p("Mesa 5", 20, 20)); f.add(p("1x Moqueca\nLançado 18:31\nR$ 146,00", 20, 100)); f.add(p("1x Arroz\nLançado 19:01\nR$ 12,00", 20, 240));
+        ok("tudo junto num bloco", f, "5; Moqueca 18:31; Arroz 19:01");
+        ok("o que já saiu e o cancelado", tela("Mesa 9", "1|Moqueca|18:00|Entregue", "1|Suco|18:05|Cancelado", "1|Bobó|18:06|Não entregue"), "9; Moqueca 18:00 saiu; Bobó 18:06");
+        ok("situação na linha de baixo", tela("Mesa 9", "1|Moqueca|18:00", "Entregue", "1|Bobó|18:06", "Pendente"), "9; Moqueca 18:00 saiu; Bobó 18:06");
+        ok("mapa com várias mesas", tela("Mesa 1|Mesa 2|Mesa 3", "18:10||19:20"), "; Mesa 1 18:10; Mesa 3 19:20");
+        ok("virada da meia-noite", LocalDateTime.of(2026, 12, 29, 0, 20), tela("Mesa 4", "1|Moqueca|23:10"), "4; Moqueca 23:10");
+        ok("hora velha ou do futuro não conta", tela("Mesa 4", "1|Moqueca|08:10", "1|Suco|21:00", "1|Pastel|00:35:12"), "4");
+        ok("hora com h", tela("Mesa 4", "1|Moqueca|18h31"), "4; Moqueca 18:31");
+        ok("tela sem hora", tela("Mesa 4", "Moqueca|R$ 146,00", "Adicionar"), "4");
+        Regras.Item i = new Regras.Item("1", "Moqueca", AGORA.minusMinutes(68), false), s = new Regras.Item("1", "Suco", AGORA.minusMinutes(47), false), q = new Regras.Item("1", "Pastel", AGORA.minusMinutes(12), false);
+        String fr = Regras.frase(i, AGORA, 60) + " / " + Regras.frase(s, AGORA, 60) + " / " + Regras.frase(q, AGORA, 60);
+        boolean v = fr.equals("Moqueca: em atraso, 1h08 (lançado 18:31) / Suco: 47 min, faltam 13 min para 1 hora / Pastel: 12 min (lançado 19:27)");
+        System.out.println((v ? "OK  frases" : "XX  " + fr)); if (!v) ruins++;
+        if (ruins > 0) { System.out.println(ruins + " ruins"); System.exit(1); }
+    }
+}

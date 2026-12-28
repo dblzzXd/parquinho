@@ -9,6 +9,7 @@ import java.util.TreeSet;
 final class Ajustes {
     static final ZoneId BRASILIA = ZoneId.of("America/Sao_Paulo");
     static final int[] MINUTOS = {10, 15, 20, 25, 30, 40, 50, 60};
+    static final int[] LIMITES = {20, 30, 40, 45, 50, 60, 75, 90};
     static final int MENOR = 20, MAIOR = 72;
     private Ajustes() {}
 
@@ -16,6 +17,10 @@ final class Ajustes {
     static boolean ligado(Context c) { return de(c).getBoolean("ligado", true); }
     static boolean segundos(Context c) { return de(c).getBoolean("segundos", false); }
     static boolean aberto(Context c) { return de(c).getBoolean("aberto", true); }
+    /** Em quantos minutos um item conta como atraso. */
+    static int limite(Context c) { return de(c).getInt("limite", 60); }
+    /** O aplicativo de pedidos que o analista pode ler; vazio enquanto não houver. */
+    static String app(Context c) { return de(c).getString("app", ""); }
     static int tamanho(Context c) { return de(c).getInt("tamanho", 38); }
 
     /** Marcas "30 min atrás", em ordem: servem para comparar com a hora em que o prato foi lançado. */

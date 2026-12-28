@@ -1,0 +1,245 @@
+package app.amado.relogio;
+
+import java.text.Normalizer;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Transforma os textos soltos da tela em "item + hora do lançamento". Java puro, testado em testes/RegrasTeste.java.
+ * Primeiro tenta o formato do iMenu (tela Parcial, botão Detalhada). Se não for, entende três outros: hora na mesma linha do item; hora embaixo do item; e hora no título, valendo para os itens seguintes.
+ */
+final class Regras {
+    private Regras() {}
+    /** Lançamento mais antigo que isso não é prato em espera: é outra hora qualquer da tela. */
+    static final int MAXIMO = 8 * 60;
+
+    static final class Pedaco {
+        final String texto; final int x0, y0, x1, y1;
+        Pedaco(String t, int x0, int y0, int x1, int y1) { texto = t; this.x0 = x0; this.y0 = y0; this.x1 = x1; this.y1 = y1; }
+    }
+    static final class Item {
+        final String mesa, nome; final LocalDateTime hora; final boolean saiu;
+        Item(String m, String n, LocalDateTime h, boolean s) { mesa = m; nome = n; hora = h; saiu = s; }
+        String chave() { return mesa + "|" + simples(nome) + "|" + hora; }
+        long minutos(LocalDateTime agora) { return Math.max(0, Duration.between(hora, agora).toMinutes()); }
+        String relogio() { return String.format("%02d:%02d", hora.getHour(), hora.getMinute()); }
+    }
+    static final class Tela { String mesa = ""; final List<Item> itens = new ArrayList<>(); }
+
+    private static final int I = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
+    private static final Pattern HORA = Pattern.compile("(?<![\\d:,./])(?:([01]?\\d|2[0-3]):([0-5]\\d)(?::[0-5]\\d)?|([01]\\d|2[0-3])h([0-5]\\d))(?![\\d:])", I);
+    private static final Pattern DIA = Pattern.compile("(?<!\\d)([0-3]?\\d)/([01]?\\d)(?:/(\\d{4}|\\d{2}))?(?!\\d)");
+    private static final Pattern PRECO = Pattern.compile("(?:R\\$\\s*)?\\d{1,3}(?:\\.\\d{3})*,\\d{2}(?!\\d)|R\\$\\s*\\d+", I);
+    private static final Pattern QTD = Pattern.compile("^\\s*\\d{1,3}(?:[.,]\\d{1,3})?\\s*(?:x|un\\.?|und\\.?|unid\\.?)?(?=\\s|$|[-–])\\s*[-–]?\\s*", I);
+    private static final Pattern MESA = Pattern.compile("\\bmesas?\\b[^\\d\\n]{0,4}(\\d{1,4})", I);
+    // a hora destas linhas não é de lançamento
+    private static final Pattern OUTRA_HORA = Pattern.compile("abert|abriu|previs|fechament|permanenc|atualizad|entrada:|reserva");
+    private static final Pattern SAIU = Pattern.compile("(?<!nao )\\b(entregue|servid[oa]|finalizad[oa]|saiu|concluid[oa])\\b");
+    private static final Pattern FORA = Pattern.compile("\\b(cancelad[oa]|estornad[oa]|devolvid[oa])\\b");
+    private static final Pattern NAO_E_NOME = Pattern.compile("^(mesas?|comandas?|garcom|garconete|atendente|vendedor|operador|usuario|cliente|total|subtotal|valor|preco|qtde?|quant|quantidade|detalhes?|voltar|fechar|hora|horario|lancad[oa]|lancamento|lancar|pedidos?|produtos?|itens|item|descricao|obs|observac\\w+|data|status|situacao|taxa|servico|desconto|enviad[oa]|enviar|imprim\\w*|cancelar|confirmar|conta|pagar|pagamento|pessoas|n|no|cod|codigo|hoje|ontem|aberta|aberto|ocupada|livre|pendente|preparando|em preparo|pronto|pronta|cozinha|bar|copa|entregue|finalizad[oa]|transferir|buscar|menu|as|ha|min|un|und)\\b");
+
+    static String simples(String s) { return Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("\\p{M}+", "").toLowerCase().replaceAll("\\s+", " ").trim(); }
+
+    private static final class Linha {
+        final List<Pedaco> p = new ArrayList<>(); int y0, y1; String nome; LocalDateTime hora; boolean forte; String texto = "";
+        int horas;
+    }
+
+    static LocalDateTime hora(String s, LocalDateTime agora) {
+        Matcher m = HORA.matcher(s);
+        while (m.find()) {
+            int h = Integer.parseInt(m.group(1) != null ? m.group(1) : m.group(3)), min = Integer.parseInt(m.group(2) != null ? m.group(2) : m.group(4));
+            LocalDateTime t = agora.toLocalDate().atTime(h, min);
+            Matcher d = DIA.matcher(s);
+            if (d.find()) try {
+                int ano = d.group(3) == null ? agora.getYear() : Integer.parseInt(d.group(3)) % 100 + 2000;
+                t = t.withDayOfMonth(1).withYear(ano).withMonth(Integer.parseInt(d.group(2))).withDayOfMonth(Integer.parseInt(d.group(1)));
+            } catch (RuntimeException e) { /* não era data */ }
+            else if (t.isAfter(agora.plusMinutes(3))) t = t.minusDays(1); // lançado antes da meia-noite
+            long atras = Duration.between(t, agora).toMinutes();
+            if (atras >= -3 && atras <= MAXIMO) return t;
+        }
+        return null;
+    }
+
+    /** O nome do item, sem hora, preço e quantidade; null se o texto não parece item. */
+    static String nome(String s, boolean mesaVale) {
+        String t = HORA.matcher(DIA.matcher(PRECO.matcher(s).replaceAll(" ")).replaceAll(" ")).replaceAll(" ");
+        t = QTD.matcher(t.trim()).replaceFirst("").replaceAll("^[\\s\\-–•.:|()]+|[\\s\\-–•:|(]+$", "").replaceAll("\\s+", " ");
+        String c = simples(t);
+        if (c.replaceAll("[^a-z]", "").length() < 3) return null;
+        if (mesaVale && MESA.matcher(t).lookingAt()) return t;
+        return NAO_E_NOME.matcher(c).find() ? null : t.length() > 48 ? t.substring(0, 47).trim() + "…" : t;
+    }
+
+    private static List<Linha> linhas(List<Pedaco> tudo, LocalDateTime agora, boolean mesaVale) {
+        List<Pedaco> l = new ArrayList<>();
+        for (Pedaco p : tudo) { // um bloco com várias linhas de texto vira uma faixa para cada linha
+            String[] s = p.texto.split("\\n+");
+            int h = Math.max(1, (p.y1 - p.y0) / s.length);
+            for (int i = 0; i < s.length; i++) if (!s[i].trim().isEmpty()) l.add(new Pedaco(s[i].trim(), p.x0, p.y0 + h * i, p.x1, p.y0 + h * (i + 1)));
+        }
+        l.sort(Comparator.comparingInt((Pedaco p) -> p.y0 + p.y1).thenComparingInt(p -> p.x0));
+        List<Linha> r = new ArrayList<>();
+        for (Pedaco p : l) {
+            Linha u = r.isEmpty() ? null : r.get(r.size() - 1);
+            int junto = u == null ? 0 : Math.min(u.y1, p.y1) - Math.max(u.y0, p.y0);
+            if (u == null || junto * 2 <= Math.min(u.y1 - u.y0, p.y1 - p.y0)) { u = new Linha(); u.y0 = p.y0; u.y1 = p.y1; r.add(u); }
+            u.p.add(p);
+        }
+        for (Linha u : r) {
+            u.p.sort(Comparator.comparingInt(p -> p.x0));
+            StringBuilder b = new StringBuilder();
+            for (Pedaco p : u.p) { b.append(b.length() > 0 ? " | " : "").append(p.texto); if (HORA.matcher(p.texto).find()) u.horas++; }
+            u.texto = b.toString();
+            String c = simples(u.texto);
+            if (!OUTRA_HORA.matcher(c).find()) u.hora = hora(u.texto, agora);
+            String primeiro = null; // título como "Pedido 31 | 18:31 | João" não é item
+            for (Pedaco p : u.p) if (primeiro == null && simples(p.texto).replaceAll("[^a-z]", "").length() > 1) primeiro = p.texto;
+            if (primeiro != null && nome(primeiro, mesaVale) != null) u.nome = nome(primeiro, mesaVale);
+            for (Pedaco p : u.p) { Matcher q = QTD.matcher(p.texto); if (PRECO.matcher(p.texto).find() || q.find() && q.end() > 0) u.forte = true; }
+        }
+        return r;
+    }
+
+    static Tela entende(List<Pedaco> tudo, LocalDateTime agora) {
+        Tela t = new Tela();
+        TreeSet<String> mesas = new TreeSet<>();
+        for (Pedaco p : tudo) { Matcher m = MESA.matcher(p.texto); while (m.find()) mesas.add(m.group(1)); }
+        if (imenu(t, tudo, agora)) return t;
+        boolean mapa = mesas.size() > 1; // tela com várias mesas: cada mesa conta como um item
+        if (mesas.size() == 1) t.mesa = mesas.first();
+        List<Linha> l = linhas(tudo, agora, mapa);
+        Map<String, Item> r = new LinkedHashMap<>();
+
+        boolean temForte = false;
+        int soltas = 0, primeira = -1;
+        for (int i = 0; i < l.size(); i++) {
+            Linha u = l.get(i);
+            if (u.nome != null && u.forte) temForte = true;
+            if (u.hora != null && u.nome == null) { soltas++; if (primeira < 0) primeira = i; }
+        }
+        for (int i = 0; i < l.size(); i++) {
+            Linha u = l.get(i);
+            if (u.hora == null) continue;
+            if (u.horas > 1 && (u.nome == null || mapa)) { grade(t, r, l, i, agora, mapa); continue; }
+            if (u.nome == null) continue;
+            String s = u.texto; // a situação às vezes vem na linha de baixo
+            if (i + 1 < l.size() && l.get(i + 1).nome == null && l.get(i + 1).hora == null) s += " " + l.get(i + 1).texto;
+            poe(t, r, u.nome, u.hora, s);
+        }
+        if (soltas > 0) {
+            boolean acima = false;
+            for (int i = 0; i < primeira; i++) { Linha u = l.get(i); if (u.hora == null && u.nome != null && (u.forte || !temForte)) acima = true; }
+            int de = 0;
+            for (int i = 0; i < l.size(); i++) {
+                Linha u = l.get(i);
+                if (u.hora == null) continue;
+                if (u.nome != null || u.horas > 1) { de = i + 1; continue; }
+                if (acima) { // hora embaixo do item
+                    if (temForte) {
+                        for (int k = de; k < i; k++) if (l.get(k).nome != null && l.get(k).forte) poe(t, r, l.get(k).nome, u.hora, trecho(l, k, i, true));
+                    } else { // sobe até o começo do bloco colado nesta hora
+                        int k = i - 1, topo = -1;
+                        for (int base = u.y0; k >= de && base - l.get(k).y1 <= (l.get(k).y1 - l.get(k).y0) * 1.2; base = l.get(k).y0, k--) if (l.get(k).nome != null) topo = k;
+                        if (topo >= 0) poe(t, r, l.get(topo).nome, u.hora, trecho(l, topo, i, false));
+                    }
+                } else { // hora no título: vale para os itens seguintes
+                    for (int k = i + 1; k < l.size() && l.get(k).hora == null; k++)
+                        if (l.get(k).nome != null && (l.get(k).forte || !temForte)) {
+                            String s = l.get(k).texto;
+                            if (k + 1 < l.size() && l.get(k + 1).nome == null && l.get(k + 1).hora == null) s += " " + l.get(k + 1).texto;
+                            poe(t, r, l.get(k).nome, u.hora, s);
+                        }
+                }
+                de = i + 1;
+            }
+        }
+        t.itens.addAll(r.values());
+        t.itens.sort(Comparator.comparing((Item i) -> i.hora));
+        return t;
+    }
+
+    /**
+     * iMenu: à esquerda o garçom e, embaixo dele, a hora; ao lado "1,000", o nome e o preço, no meio da altura dos dois.
+     * Junta cada quantidade com o nome à direita e com a hora mais próxima na altura.
+     */
+    private static boolean imenu(Tela t, List<Pedaco> tudo, LocalDateTime agora) {
+        List<Pedaco> l = new ArrayList<>();
+        for (Pedaco p : tudo) {
+            String[] s = p.texto.split("\\n+");
+            int h = Math.max(1, (p.y1 - p.y0) / s.length);
+            for (int i = 0; i < s.length; i++) l.add(new Pedaco(s[i].trim(), p.x0, p.y0 + h * i, p.x1, p.y0 + h * (i + 1)));
+        }
+        Map<String, Item> r = new LinkedHashMap<>();
+        for (Pedaco q : l) {
+            if (!q.texto.matches("\\d{1,3}[.,]\\d{3}")) continue;
+            Pedaco nome = null, hora = null;
+            for (Pedaco p : l) {
+                int longe = Math.abs(p.y0 + p.y1 - q.y0 - q.y1) / 2, alto = Math.max(p.y1 - p.y0, q.y1 - q.y0);
+                if (p == q || longe > alto) continue;
+                if (p.x0 >= q.x0 && nome(p.texto, false) != null && longe * 2 <= alto && (nome == null || p.x0 < nome.x0)) nome = p;
+                if (p.x0 < q.x0 && HORA.matcher(p.texto).find() && (hora == null || longe < Math.abs(hora.y0 + hora.y1 - q.y0 - q.y1) / 2)) hora = p;
+            }
+            LocalDateTime h = hora == null ? null : hora(hora.texto, agora);
+            if (nome != null && h != null) poe(t, r, legivel(nome(nome.texto, false)), h, nome.texto);
+        }
+        t.itens.addAll(r.values());
+        t.itens.sort(Comparator.comparing((Item i) -> i.hora));
+        return !r.isEmpty();
+    }
+
+    /** "CASQUINHA DE SIRI" vira "Casquinha de siri". */
+    static String legivel(String s) { return s.equals(s.toUpperCase()) ? s.charAt(0) + s.substring(1).toLowerCase() : s; }
+
+    /** O número da mesa num texto que é só isso, como a linha "MESA 7" da lista; null se não for. */
+    static String mesaSozinha(String s) { Matcher m = MESA.matcher(s.trim()); return m.lookingAt() && m.end() == s.trim().length() ? m.group(1) : null; }
+
+    /** Vários quadros lado a lado: o nome é o texto mais perto, acima da hora e na mesma coluna. */
+    private static void grade(Tela t, Map<String, Item> r, List<Linha> l, int i, LocalDateTime agora, boolean mapa) {
+        for (Pedaco h : l.get(i).p) {
+            LocalDateTime q = hora(h.texto, agora);
+            if (q == null) continue;
+            String n = nome(h.texto, mapa);
+            for (int k = i; n == null && k >= 0 && k >= i - 4; k--) for (Pedaco p : l.get(k).p)
+                if (n == null && p != h && Math.min(p.x1, h.x1) - Math.max(p.x0, h.x0) > 0) n = nome(p.texto, mapa);
+            if (n != null) poe(t, r, n, q, h.texto);
+        }
+    }
+
+    /** Textos do item k até a linha fim, parando no item seguinte. */
+    private static String trecho(List<Linha> l, int k, int fim, boolean soForte) {
+        StringBuilder b = new StringBuilder(l.get(k).texto);
+        for (int j = k + 1; j <= fim; j++) { if (soForte && l.get(j).nome != null && l.get(j).forte) break; b.append(' ').append(l.get(j).texto); }
+        return b.toString();
+    }
+
+    private static void poe(Tela t, Map<String, Item> r, String nome, LocalDateTime h, String contexto) {
+        String c = simples(contexto);
+        if (FORA.matcher(c).find()) return;
+        Item i = new Item(t.mesa, nome, h, SAIU.matcher(c).find());
+        r.putIfAbsent(i.chave(), i);
+    }
+
+    /* ---------- como o resultado é dito ---------- */
+    static final int VERDE = 0, AMARELO = 1, VERMELHO = 2;
+    static int cor(long min, int limite) { return min >= limite ? VERMELHO : min * 4 >= limite * 3 ? AMARELO : VERDE; }
+    static String tempo(long m) { return m < 60 ? m + " min" : m / 60 + "h" + String.format("%02d", m % 60); }
+    static String limite(int m) { return m == 60 ? "1 hora" : tempo(m); }
+    static String frase(Item i, LocalDateTime agora, int lim) {
+        long m = i.minutos(agora);
+        switch (cor(m, lim)) {
+            case VERMELHO: return i.nome + ": em atraso, " + tempo(m) + " (lançado " + i.relogio() + ")";
+            case AMARELO: return i.nome + ": " + tempo(m) + (lim - m == 1 ? ", falta 1 min para " : ", faltam " + (lim - m) + " min para ") + limite(lim);
+            default: return i.nome + ": " + tempo(m) + " (lançado " + i.relogio() + ")";
+        }
+    }
+}

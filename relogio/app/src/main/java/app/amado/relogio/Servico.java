@@ -33,8 +33,9 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 
-/** Mantém o relógio por cima dos outros aplicativos. Arrastar muda de lugar; tocar mostra ou esconde as marcas; segurar abre os ajustes. */
+/** Mantém o relógio por cima dos outros aplicativos. Arrastar muda de lugar; tocar abre ou fecha o analista e as marcas; segurar abre os ajustes. */
 public class Servico extends Service implements SharedPreferences.OnSharedPreferenceChangeListener {
     static final String DESLIGAR = "desligar";
     private static final DateTimeFormatter HM = DateTimeFormatter.ofPattern("HH:mm"), HMS = DateTimeFormatter.ofPattern("HH:mm:ss");
@@ -43,7 +44,10 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
     private WindowManager wm;
     private WindowManager.LayoutParams lugar;
     private LinearLayout caixa;
-    private TextView hora, marcas;
+    private TextView hora, marcas, atrasos;
+    private Painel painel;
+    private String mesaVista = "", mesaFechada = "";
+    static Servico agora;
 
     static void liga(Context c) {
         if (Ajustes.ligado(c) && Settings.canDrawOverlays(c)) c.startForegroundService(new Intent(c, Servico.class));
@@ -76,6 +80,8 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
         f.addAction(Intent.ACTION_SCREEN_OFF);
         f.addAction(Intent.ACTION_TIME_CHANGED);
         registerReceiver(tela, f);
+        painel = new Painel(this);
+        agora = this;
         relogio.post(passa);
     }
 
@@ -90,7 +96,9 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
 
     @Override public void onDestroy() {
         relogio.removeCallbacksAndMessages(null);
+        if (agora == this) agora = null;
         if (caixa != null) {
+            painel.fecha();
             Ajustes.de(this).unregisterOnSharedPreferenceChangeListener(this);
             unregisterReceiver(tela);
             wm.removeView(caixa);
@@ -140,6 +148,8 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
         marcas.setLineSpacing(0, 1.2f);
         caixa.addView(hora);
         caixa.addView(marcas);
+        atrasos = texto(0xFFFF6B5E);
+        caixa.addView(atrasos);
 
         lugar = new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -159,6 +169,8 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
         hora.setTextSize(TypedValue.COMPLEX_UNIT_SP, s);
         marcas.setTextSize(TypedValue.COMPLEX_UNIT_SP, Math.max(14, s * .45f));
         marcas.setPadding(0, dp(s * .12f), 0, 0);
+        atrasos.setTextSize(TypedValue.COMPLEX_UNIT_SP, Math.max(14, s * .45f));
+        atrasos.setPadding(0, dp(s * .12f), 0, 0);
         caixa.setPadding(dp(s * .38f), dp(s * .22f), dp(s * .38f), dp(s * .24f));
     }
 
@@ -169,7 +181,42 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
         if (Ajustes.aberto(this)) for (int m : Ajustes.marcas(this)) b.append(b.length() > 0 ? "\n" : "").append(m).append(" min atrás: ").append(a.minusMinutes(m).format(HM));
         marcas.setText(b);
         marcas.setVisibility(b.length() > 0 ? View.VISIBLE : View.GONE);
+        redesenha();
     }
+
+    /** Chegou uma leitura nova da tela do aplicativo de pedidos. */
+    void analisa() {
+        String m = Memoria.tela.isEmpty() ? "" : "m" + Memoria.mesa;
+        if (!m.equals(mesaVista)) { // abriu outra mesa, ou saiu dela
+            mesaVista = m;
+            mesaFechada = "";
+            painel.fecha();
+        }
+        redesenha();
+    }
+
+    /** O painel mostra a mesa aberta; fora dela, o relógio diz quantos itens lembrados passaram do limite. */
+    void redesenha() {
+        if (caixa == null || painel == null) return;
+        List<Regras.Item> fora = Memoria.lembrados(this);
+        atrasos.setText(fora.size() + " em atraso");
+        atrasos.setVisibility(fora.isEmpty() ? View.GONE : View.VISIBLE);
+        if (!mesaVista.isEmpty()) {
+            if (!mesaVista.equals(mesaFechada)) painel.mostra(Memoria.mesa.isEmpty() ? "Esta mesa" : "Mesa " + Memoria.mesa, Memoria.pendentes(this), false);
+        } else if (painel.aberto()) {
+            if (fora.isEmpty()) painel.fecha(); else painel.mostra("Em atraso", fora, true);
+        }
+    }
+
+    private void tocou() {
+        if (painel.aberto()) { mesaFechada = mesaVista; painel.fecha(); return; }
+        if (!mesaVista.isEmpty()) { mesaFechada = ""; redesenha(); return; }
+        List<Regras.Item> fora = Memoria.lembrados(this);
+        if (!fora.isEmpty()) painel.mostra("Em atraso", fora, true);
+        else Ajustes.de(this).edit().putBoolean("aberto", !Ajustes.aberto(this)).apply();
+    }
+
+    void fechouPainel() { mesaFechada = mesaVista; }
 
     /** O lugar é guardado em fração da tela, para valer deitado e em pé. */
     private void coloca() {
@@ -181,10 +228,10 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
         if (caixa.isAttachedToWindow()) wm.updateViewLayout(caixa, lugar);
     }
 
-    @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); if (caixa != null) caixa.post(this::coloca); }
+    @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); if (caixa != null) { caixa.post(this::coloca); painel.girou(); } }
 
     @Override public void onSharedPreferenceChanged(SharedPreferences p, String k) {
-        if (caixa == null || "x".equals(k) || "y".equals(k)) return;
+        if (caixa == null || "x".equals(k) || "y".equals(k) || "painelY".equals(k)) return;
         aparencia();
         relogio.removeCallbacks(passa);
         relogio.post(passa);
@@ -225,7 +272,7 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
                         Ajustes.de(Servico.this).edit().putFloat("x", lugar.x / (float) Math.max(1, m.widthPixels - v.getWidth()))
                                 .putFloat("y", lugar.y / (float) Math.max(1, m.heightPixels - v.getHeight())).apply();
                     } else if (!segurou && e.getActionMasked() == MotionEvent.ACTION_UP)
-                        Ajustes.de(Servico.this).edit().putBoolean("aberto", !Ajustes.aberto(Servico.this)).apply();
+                        tocou();
                     return true;
                 default: return false;
             }
