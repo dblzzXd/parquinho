@@ -36,7 +36,7 @@ public class MainActivity extends Activity {
     private static final int SOL = 0xFFFFD91A, CINZA = 0xFF2B2D35;
     private Button liga, segundos;
     private TextView estado;
-    private GridLayout grade, limites;
+    private GridLayout grade, limites, limitesBebida;
     private TextView analista;
     private Button app, leitura;
 
@@ -96,7 +96,10 @@ public class MainActivity extends Activity {
         c.addView(leitura, linha(dp(12)));
         app = botao(v -> escolheApp());
         c.addView(app, linha(dp(10)));
-        c.addView(texto("Conta como atraso a partir de", 18, true), linha(dp(20)));
+        c.addView(texto("Bebida: atraso a partir de", 18, true), linha(dp(20)));
+        limitesBebida = grade(Ajustes.LIMITES_BEBIDA, m -> Ajustes.de(this).edit().putInt("limiteBebida", m).apply());
+        c.addView(limitesBebida, linha(dp(6)));
+        c.addView(texto("Prato: atraso a partir de", 18, true), linha(dp(16)));
         limites = grade(Ajustes.LIMITES, m -> Ajustes.de(this).edit().putInt("limite", m).apply());
         c.addView(limites, linha(dp(6)));
         Button lido = botao(v -> mostraLido());
@@ -119,7 +122,7 @@ public class MainActivity extends Activity {
         c.addView(segundos, linha(dp(12)));
 
         c.addView(texto("Marcas de minutos", 22, true), linha(dp(32)));
-        c.addView(texto("Prato lançado antes da hora da marca já passou desse tempo. Escolha uma ou mais.", 17, false), linha(dp(6)));
+        c.addView(texto("Mostra no relógio que horas eram há tantos minutos. Se o item foi lançado antes dessa hora, já passou do tempo. Pode deixar tudo desligado: o analista avisa do mesmo jeito.", 17, false), linha(dp(6)));
         grade = grade(Ajustes.MINUTOS, m -> {
             TreeSet<Integer> l = Ajustes.marcas(this);
             if (!l.remove(m)) l.add(m);
@@ -192,6 +195,10 @@ public class MainActivity extends Activity {
         if (Ajustes.app(this).isEmpty()) for (ResolveInfo r : apps()) if (r.loadLabel(getPackageManager()).toString().trim().equalsIgnoreCase("iMenu")) guardaApp(r.activityInfo.packageName);
         Servico.liga(this); desenha(); }
 
+    private void marca(GridLayout g, int valor) {
+        for (int i = 0; i < g.getChildCount(); i++) { Button x = (Button) g.getChildAt(i); pinta(x, Regras.limite((Integer) x.getTag()), (Integer) x.getTag() == valor); }
+    }
+
     private void aperta() {
         if (!Settings.canDrawOverlays(this)) {
             startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
@@ -213,10 +220,8 @@ public class MainActivity extends Activity {
             Button x = (Button) grade.getChildAt(i);
             pinta(x, x.getTag() + " min", l.contains((Integer) x.getTag()));
         }
-        for (int i = 0; i < limites.getChildCount(); i++) {
-            Button x = (Button) limites.getChildAt(i);
-            pinta(x, Regras.limite((Integer) x.getTag()), (Integer) x.getTag() == Ajustes.limite(this));
-        }
+        marca(limitesBebida, Ajustes.limiteBebida(this));
+        marca(limites, Ajustes.limitePrato(this));
         boolean le = Leitor.ligado(this);
         String nome = nomeDoApp();
         analista.setText(!le ? "Falta ligar a leitura da tela. Ela lê só o aplicativo de pedidos, e nada sai do tablet." : nome.isEmpty() ? "Falta escolher o aplicativo de pedidos." : !on || !pode ? "Ligue o relógio para o resultado aparecer." : "Pronto. No " + nome + ", abra a mesa e toque em Detalhada.");

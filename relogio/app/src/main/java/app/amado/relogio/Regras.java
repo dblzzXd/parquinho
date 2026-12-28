@@ -44,7 +44,7 @@ final class Regras {
     private static final Pattern OUTRA_HORA = Pattern.compile("abert|abriu|previs|fechament|permanenc|atualizad|entrada:|reserva");
     private static final Pattern SAIU = Pattern.compile("(?<!nao )\\b(entregue|servid[oa]|finalizad[oa]|saiu|concluid[oa])\\b");
     private static final Pattern FORA = Pattern.compile("\\b(cancelad[oa]|estornad[oa]|devolvid[oa])\\b");
-    private static final Pattern NAO_E_NOME = Pattern.compile("^(mesas?|comandas?|garcom|garconete|atendente|vendedor|operador|usuario|cliente|total|subtotal|valor|preco|qtde?|quant|quantidade|detalhes?|voltar|fechar|hora|horario|lancad[oa]|lancamento|lancar|pedidos?|produtos?|itens|item|descricao|obs|observac\\w+|data|status|situacao|taxa|servico|desconto|enviad[oa]|enviar|imprim\\w*|cancelar|confirmar|conta|pagar|pagamento|pessoas|n|no|cod|codigo|hoje|ontem|aberta|aberto|ocupada|livre|pendente|preparando|em preparo|pronto|pronta|cozinha|bar|copa|entregue|finalizad[oa]|transferir|buscar|menu|as|ha|min|un|und)\\b");
+    private static final Pattern NAO_E_NOME = Pattern.compile("^(mesas?|comandas?|garcom|garconete|atendente|vendedor|operador|usuario|cliente|total|subtotal|valor|preco|qtde?|quant|quantidade|couvert|rolha|detalhes?|voltar|fechar|hora|horario|lancad[oa]|lancamento|lancar|pedidos?|produtos?|itens|item|descricao|obs|observac\\w+|data|status|situacao|taxa|servico|desconto|enviad[oa]|enviar|imprim\\w*|cancelar|confirmar|conta|pagar|pagamento|pessoas|n|no|cod|codigo|hoje|ontem|aberta|aberto|ocupada|livre|pendente|preparando|em preparo|pronto|pronta|cozinha|bar|copa|entregue|finalizad[oa]|transferir|buscar|menu|as|ha|min|un|und)\\b");
 
     static String simples(String s) { return Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("\\p{M}+", "").toLowerCase().replaceAll("\\s+", " ").trim(); }
 
@@ -229,6 +229,15 @@ final class Regras {
         r.putIfAbsent(i.chave(), i);
     }
 
+    /* ---------- bebida ou prato ---------- */
+    private static final Pattern COMIDA = Pattern.compile("\\b(camar\\w*|peix\\w*|file|filet|frango|carne|picanha|arroz|risoto|moqueca|salada|molho|sorvete|pudim|mousse|petit|cheesecake|torta|bolo|bolinho|cald\\w+|pastel|pasteis|isca\\w*|espeto|casquinha|siri|polvo|lula|lagost\\w*|salmao|tilapia|bacalhau|macaxeira|batata\\w*|frita\\w*|escondidinho|strogonoff|espaguete|fettuc\\w*|fetuc\\w*|lasanha|mariscada|chapa|chapinha|carpaccio|prato|kids|pure|pirao|farofa|legumes|queijo\\w*|sobremesa|parmegiana)\\b");
+    private static final Pattern BEBIDA = Pattern.compile("\\b(cer|cerv|cerveja\\w*|chopp?s?|chope|long neck|longneck|ln|lt|lata|garrafa|gfa?|taca|dose|balde|jarra|copo|agua\\w*|gas|refri\\w*|refrigerante|coca|cola|guarana|fanta|sprite|soda|schweppes|tonica|tonic|suco\\w*|limonada|h2oh?|aquarius|energetico|red bull|redbull|monster|cafe\\w*|cappuccino|expresso|espresso|cha|vinho\\w*|espumante|prosecco|champagne|frisante|brut|cabernet|merlot|malbec|chardonnay|sauvignon|pinot|tannat|carmenere|syrah|shiraz|tempranillo|moscatel|moscato|whisk\\w*|uisque|vodk?ka|vodca|gin|ginger|tanqueray|gordon\\w*|highball|aperol|spritz|campari|martini|conhaque|cachaca|caninha|caracuipe|licor|cointreau|tequila|rum|caipi\\w*|coquetel|drinks?|batida|mojito|margarita|colada|negroni|mule|sangria|red exhibition|old parr|chivas|walker|jw|buchanan\\w*|red label|black label|heineken|stella|corona|spaten|brahma|skol|antarctica|original|bohemia|budweiser|bud|amstel|eisenbahn|devassa|itaipava|petra|smirnoff|absolut)\\b|\\d\\s*(ml|lts?|litros?)\\b");
+    /** Pelo nome. Comida ganha: "filé ao molho de vinho" é prato. O que errar, a pessoa corrige com um toque no painel. */
+    static boolean bebida(String nome) {
+        String s = simples(nome).replace('/', ' ');
+        return !COMIDA.matcher(s).find() && BEBIDA.matcher(s).find();
+    }
+
     /* ---------- como o resultado é dito ---------- */
     static final int VERDE = 0, AMARELO = 1, VERMELHO = 2;
     static int cor(long min, int limite) { return min >= limite ? VERMELHO : min * 4 >= limite * 3 ? AMARELO : VERDE; }
@@ -238,7 +247,7 @@ final class Regras {
         long m = i.minutos(agora);
         switch (cor(m, lim)) {
             case VERMELHO: return i.nome + ": em atraso, " + tempo(m) + " (lançado " + i.relogio() + ")";
-            case AMARELO: return i.nome + ": " + tempo(m) + (lim - m == 1 ? ", falta 1 min para " : ", faltam " + (lim - m) + " min para ") + limite(lim);
+            case AMARELO: return i.nome + ": " + tempo(m) + (lim - m == 1 ? ", falta 1 min para " : ", faltam " + (lim - m) + " min para ") + (lim < 60 ? "os " : "") + limite(lim);
             default: return i.nome + ": " + tempo(m) + " (lançado " + i.relogio() + ")";
         }
     }

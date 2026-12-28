@@ -56,6 +56,10 @@ public class RegrasTeste {
         ok("hora velha ou do futuro não conta", tela("Mesa 4", "1|Moqueca|08:10", "1|Suco|21:00", "1|Pastel|00:35:12"), "4");
         ok("hora com h", tela("Mesa 4", "1|Moqueca|18h31"), "4; Moqueca 18:31");
         ok("tela sem hora", tela("Mesa 4", "Moqueca|R$ 146,00", "Adicionar"), "4");
+        for (String n : new String[]{"CER ORIGINAL 600ML", "TACA DE VINHO SECO", "AGUA S/GAS", "AGUA DE COCO", "REFRI LATA", "SUCO COPO", "CAIPIROSKA SMIRNOFF", "HEINEKEN LN", "Vinho Malbec 750ml", "Café expresso", "Aperol Spritz", "DOSE OLD PARR"}) if (!Regras.bebida(n)) { ruins++; System.out.println("XX  devia ser bebida: " + n); }
+        for (String n : new String[]{"CARNE DE SOL C/MACAXEIRA ENT", "CASQUINHA DE SIRI NA MANTEIGA", "FILE AO MOLHO DE VINHO", "CAMARAOZADA AO COCO", "MOUSSE DE CHOCOLATE", "CALDINHO DE PEIXE", "Picanha Argentina"}) if (Regras.bebida(n)) { ruins++; System.out.println("XX  devia ser prato: " + n); }
+        String fb = Regras.frase(new Regras.Item("1", "Suco", AGORA.minusMinutes(8), false), AGORA, 10) + " / " + Regras.frase(new Regras.Item("1", "Suco", AGORA.minusMinutes(10), false), AGORA, 10);
+        if (!fb.equals("Suco: 8 min, faltam 2 min para os 10 min / Suco: em atraso, 10 min (lançado 19:29)")) { ruins++; System.out.println("XX  " + fb); } else System.out.println("OK  bebida com 10 minutos");
         Regras.Item i = new Regras.Item("1", "Moqueca", AGORA.minusMinutes(68), false), s = new Regras.Item("1", "Suco", AGORA.minusMinutes(47), false), q = new Regras.Item("1", "Pastel", AGORA.minusMinutes(12), false);
         String fr = Regras.frase(i, AGORA, 60) + " / " + Regras.frase(s, AGORA, 60) + " / " + Regras.frase(q, AGORA, 60);
         boolean v = fr.equals("Moqueca: em atraso, 1h08 (lançado 18:31) / Suco: 47 min, faltam 13 min para 1 hora / Pastel: 12 min (lançado 19:27)");

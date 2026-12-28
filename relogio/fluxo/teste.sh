@@ -3,6 +3,10 @@ P=app.amado.relogio
 visivel() { adb shell dumpsys window windows | grep -q "$1"; }
 foto() { adb exec-out screencap -p > "$1.png"; }
 toca() { adb shell input tap $(adb logcat -d -s FALSO | grep "$1=" | tail -1 | sed "s/.*$1=//" | tr -d '\r'); }
+if [ -f antiga/relogio.apk ]; then
+  adb install antiga/relogio.apk
+  if adb install -r relogio.apk; then echo "OK instala por cima da versão publicada"; else echo "AVISO: assinatura diferente, precisa desinstalar a antiga"; adb uninstall $P; fi
+fi
 adb install -r relogio.apk; adb install -r falso.apk
 adb shell appops set $P SYSTEM_ALERT_WINDOW allow
 adb shell pm grant $P android.permission.POST_NOTIFICATIONS
@@ -20,6 +24,8 @@ visivel "Analista dos pratos"; echo "OK o painel abre na Detalhada"
 Y=$(adb shell dumpsys window windows | grep -A40 "Analista dos pratos" | grep -oE 'frame=\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | head -1); echo "painel $Y"
 set -- $(echo "$Y" | grep -oE '[0-9]+')
 adb shell input tap $(($3-70)) $(($2+160)); sleep 2; foto 6-saiu
+adb shell input tap $(($1+100)) $(($2+160)); sleep 2; foto 6b-trocou-tipo
+adb shell input tap $(($1+100)) $(($2+160)); sleep 1
 toca voltar; sleep 4; foto 7-fora
 if visivel "Analista dos pratos"; then echo "painel ficou aberto fora da mesa"; exit 1; fi
 echo "OK o painel fecha ao voltar"

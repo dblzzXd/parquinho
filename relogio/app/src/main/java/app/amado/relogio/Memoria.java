@@ -73,12 +73,12 @@ final class Memoria {
     static List<Regras.Item> lembrados(Context c) {
         carrega(c);
         LocalDateTime a = agora();
-        int lim = Ajustes.limite(c);
         Set<String> naTela = new HashSet<>();
         for (Regras.Item i : tela) naTela.add(i.chave());
         List<Regras.Item> r = new ArrayList<>();
         for (Regras.Item i : vistos.values()) {
             long m = i.minutos(a);
+            int lim = Ajustes.limite(c, i);
             if (m >= lim && m <= lim + LEMBRA && !naTela.contains(i.chave()) && !sairam.contains(i.chave())) r.add(i);
         }
         r.sort(Comparator.comparing((Regras.Item i) -> i.hora));

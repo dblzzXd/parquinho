@@ -19,6 +19,7 @@ import android.widget.TextView;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 
 /** A janelinha do analista: uma linha por item, com o botão "Saiu". Fica embaixo e pode ser arrastada pelo título. */
@@ -130,18 +131,19 @@ final class Painel {
         if (Servico.agora != null) Servico.agora.redesenha();
     }
 
-    /** itens em ordem de hora, do mais antigo para o mais novo. */
+    /** Em cima o que está em atraso, depois o que está perto; dentro de cada cor, do mais antigo para o mais novo. */
     void mostra(String nome, List<Regras.Item> itens, boolean comMesa) {
         LocalDateTime a = Memoria.agora();
-        int lim = Ajustes.limite(c), ruins = 0, perto = 0;
-        StringBuilder s = new StringBuilder(nome).append(lim).append(desfaz != null);
+        int ruins = 0, perto = 0;
+        itens.sort(Comparator.comparing((Regras.Item i) -> -Regras.cor(i.minutos(a), Ajustes.limite(c, i))).thenComparing(i -> i.hora));
+        StringBuilder s = new StringBuilder(nome).append(desfaz != null);
         List<String> frases = new ArrayList<>();
         for (Regras.Item i : itens) {
-            int q = Regras.cor(i.minutos(a), lim);
+            int lim = Ajustes.limite(c, i), q = Regras.cor(i.minutos(a), lim);
             if (q == Regras.VERMELHO) ruins++; else if (q == Regras.AMARELO) perto++;
             String f = (comMesa && !i.mesa.isEmpty() ? "Mesa " + i.mesa + ", " : "") + Regras.frase(i, a, lim);
             frases.add(f);
-            s.append('\n').append(f);
+            s.append('\n').append(f).append(Ajustes.bebida(c, i.nome));
         }
         if (aberto && assinatura.contentEquals(s)) return; // nada mudou: não mexe na rolagem
         assinatura = s.toString();
@@ -156,7 +158,16 @@ final class Painel {
             LinearLayout l = new LinearLayout(c);
             l.setGravity(Gravity.CENTER_VERTICAL);
             l.setPadding(0, dp(3), 0, dp(3));
-            TextView t = texto(18, CORES[Regras.cor(i.minutos(a), lim)], true);
+            boolean beb = Ajustes.bebida(c, i.nome); // tocar troca o tipo, e o app lembra
+            TextView tipo = botao(beb ? "Bebida" : "Prato", v -> { Ajustes.trocaTipo(c, i.nome); if (Servico.agora != null) Servico.agora.redesenha(); });
+            tipo.setTextSize(14);
+            tipo.setMinWidth(dp(72));
+            tipo.setPadding(dp(6), 0, dp(6), 0);
+            tipo.setContentDescription(i.nome + " é " + (beb ? "bebida. Trocar para prato" : "prato. Trocar para bebida"));
+            LinearLayout.LayoutParams pt = new LinearLayout.LayoutParams(-2, -2);
+            pt.rightMargin = dp(10);
+            l.addView(tipo, pt);
+            TextView t = texto(18, CORES[Regras.cor(i.minutos(a), Ajustes.limite(c, i))], true);
             t.setText(frases.get(k));
             t.setMaxLines(3);
             t.setEllipsize(TextUtils.TruncateAt.END);
