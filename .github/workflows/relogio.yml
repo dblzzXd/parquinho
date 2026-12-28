@@ -1,0 +1,39 @@
+name: Montar o relógio
+on:
+  push:
+    branches: [main, relogio-na-tela]
+    paths: ["relogio/**", ".github/workflows/relogio.yml"]
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.11.1" }
+      - run: gradle -p relogio assembleRelease --no-daemon
+      - run: cp relogio/app/build/outputs/apk/release/app-release.apk relogio.apk
+      - run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Testar num Android simulado
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_tablet
+          script: bash relogio/fluxo/teste.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: telas, path: "*.png" }
+      - name: Guardar os prints no ramo de teste
+        if: always() && github.ref != 'refs/heads/main'
+        run: |
+          mkdir -p relogio/telas && mogrify -resize 1000x -format jpg *.png 2>/dev/null || (sudo apt-get install -y -q imagemagick && mogrify -resize 1000x -format jpg *.png)
+          mv *.jpg relogio/telas/ && git config user.name robo && git config user.email robo@users.noreply.github.com
+          git add relogio/telas && git commit -m "Prints do teste" && git push
+      - if: github.ref == 'refs/heads/main'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "relogio-${{ github.run_number }}" relogio.apk --title "Relógio na tela ${{ github.run_number }}" --notes "Abra relogio.apk no tablet para instalar."

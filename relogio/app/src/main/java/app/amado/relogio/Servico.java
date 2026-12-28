@@ -1,0 +1,234 @@
+package app.amado.relogio;
+
+import android.annotation.SuppressLint;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.content.pm.ServiceInfo;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.graphics.PixelFormat;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.provider.Settings;
+import android.util.DisplayMetrics;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.WindowManager;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+
+/** Mantém o relógio por cima dos outros aplicativos. Arrastar muda de lugar; tocar mostra ou esconde as marcas; segurar abre os ajustes. */
+public class Servico extends Service implements SharedPreferences.OnSharedPreferenceChangeListener {
+    static final String DESLIGAR = "desligar";
+    private static final DateTimeFormatter HM = DateTimeFormatter.ofPattern("HH:mm"), HMS = DateTimeFormatter.ofPattern("HH:mm:ss");
+
+    private final Handler relogio = new Handler(Looper.getMainLooper());
+    private WindowManager wm;
+    private WindowManager.LayoutParams lugar;
+    private LinearLayout caixa;
+    private TextView hora, marcas;
+
+    static void liga(Context c) {
+        if (Ajustes.ligado(c) && Settings.canDrawOverlays(c)) c.startForegroundService(new Intent(c, Servico.class));
+    }
+
+    private final Runnable passa = new Runnable() {
+        @Override public void run() {
+            mostra();
+            long volta = Ajustes.segundos(Servico.this) ? 1000 : 60000;
+            relogio.postDelayed(this, volta - System.currentTimeMillis() % volta + 5);
+        }
+    };
+    private final BroadcastReceiver tela = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            relogio.removeCallbacks(passa);
+            if (!Intent.ACTION_SCREEN_OFF.equals(i.getAction())) relogio.post(passa); // tela acesa ou hora do tablet corrigida
+        }
+    };
+
+    @Override public IBinder onBind(Intent i) { return null; }
+
+    @Override public void onCreate() {
+        super.onCreate();
+        avisoFixo();
+        if (!Settings.canDrawOverlays(this)) { stopSelf(); return; }
+        wm = getSystemService(WindowManager.class);
+        monta();
+        Ajustes.de(this).registerOnSharedPreferenceChangeListener(this);
+        IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_ON);
+        f.addAction(Intent.ACTION_SCREEN_OFF);
+        f.addAction(Intent.ACTION_TIME_CHANGED);
+        registerReceiver(tela, f);
+        relogio.post(passa);
+    }
+
+    @Override public int onStartCommand(Intent i, int f, int id) {
+        if (i != null && DESLIGAR.equals(i.getAction())) {
+            Ajustes.de(this).edit().putBoolean("ligado", false).apply();
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        return caixa == null ? START_NOT_STICKY : START_STICKY;
+    }
+
+    @Override public void onDestroy() {
+        relogio.removeCallbacksAndMessages(null);
+        if (caixa != null) {
+            Ajustes.de(this).unregisterOnSharedPreferenceChangeListener(this);
+            unregisterReceiver(tela);
+            wm.removeView(caixa);
+            caixa = null;
+        }
+        super.onDestroy();
+    }
+
+    private void avisoFixo() {
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        NotificationChannel canal = new NotificationChannel("relogio", "Relógio ligado", NotificationManager.IMPORTANCE_LOW);
+        canal.setShowBadge(false);
+        nm.createNotificationChannel(canal);
+        PendingIntent abre = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent para = PendingIntent.getService(this, 1, new Intent(this, Servico.class).setAction(DESLIGAR), PendingIntent.FLAG_IMMUTABLE);
+        Notification n = new Notification.Builder(this, "relogio").setSmallIcon(R.drawable.aviso_peq).setContentTitle("Relógio na tela")
+                .setContentText("Toque para mudar o tamanho e as marcas.").setContentIntent(abre).setOngoing(true)
+                .addAction(new Notification.Action.Builder(null, "Desligar", para).build()).build();
+        if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        else startForeground(1, n);
+    }
+
+    private int dp(float v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics())); }
+
+    private TextView texto(int cor) {
+        TextView t = new TextView(this);
+        t.setTextColor(cor);
+        t.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        t.setFontFeatureSettings("tnum"); // os números não dançam quando a hora muda
+        t.setIncludeFontPadding(false);
+        t.setGravity(Gravity.CENTER);
+        return t;
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private void monta() {
+        caixa = new LinearLayout(this);
+        caixa.setOrientation(LinearLayout.VERTICAL);
+        caixa.setGravity(Gravity.CENTER);
+        GradientDrawable fundo = new GradientDrawable();
+        fundo.setColor(0xF2000000);
+        fundo.setCornerRadius(dp(14));
+        fundo.setStroke(dp(1.5f), 0x66FFFFFF); // aparece também em tela preta
+        caixa.setBackground(fundo);
+        hora = texto(Color.WHITE);
+        marcas = texto(0xFFFFD91A);
+        marcas.setLineSpacing(0, 1.2f);
+        caixa.addView(hora);
+        caixa.addView(marcas);
+
+        lugar = new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT);
+        lugar.gravity = Gravity.TOP | Gravity.START;
+        lugar.setTitle("Relogio na tela");
+        aparencia();
+        coloca();
+        caixa.setOnTouchListener(new Arrasta());
+        // só depois de medir dá para saber se cabe
+        caixa.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (r - l != or - ol || b - t != ob - ot) v.post(this::coloca); });
+        wm.addView(caixa, lugar);
+    }
+
+    private void aparencia() {
+        int s = Ajustes.tamanho(this);
+        hora.setTextSize(TypedValue.COMPLEX_UNIT_SP, s);
+        marcas.setTextSize(TypedValue.COMPLEX_UNIT_SP, Math.max(14, s * .45f));
+        marcas.setPadding(0, dp(s * .12f), 0, 0);
+        caixa.setPadding(dp(s * .38f), dp(s * .22f), dp(s * .38f), dp(s * .24f));
+    }
+
+    private void mostra() {
+        ZonedDateTime a = ZonedDateTime.now(Ajustes.BRASILIA);
+        hora.setText(a.format(Ajustes.segundos(this) ? HMS : HM));
+        StringBuilder b = new StringBuilder();
+        if (Ajustes.aberto(this)) for (int m : Ajustes.marcas(this)) b.append(b.length() > 0 ? "\n" : "").append(m).append(" min atrás: ").append(a.minusMinutes(m).format(HM));
+        marcas.setText(b);
+        marcas.setVisibility(b.length() > 0 ? View.VISIBLE : View.GONE);
+    }
+
+    /** O lugar é guardado em fração da tela, para valer deitado e em pé. */
+    private void coloca() {
+        if (caixa == null) return;
+        SharedPreferences p = Ajustes.de(this);
+        DisplayMetrics d = getResources().getDisplayMetrics();
+        lugar.x = Math.round(p.getFloat("x", .5f) * Math.max(0, d.widthPixels - caixa.getWidth()));
+        lugar.y = Math.round(p.getFloat("y", .06f) * Math.max(0, d.heightPixels - caixa.getHeight()));
+        if (caixa.isAttachedToWindow()) wm.updateViewLayout(caixa, lugar);
+    }
+
+    @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); if (caixa != null) caixa.post(this::coloca); }
+
+    @Override public void onSharedPreferenceChanged(SharedPreferences p, String k) {
+        if (caixa == null || "x".equals(k) || "y".equals(k)) return;
+        aparencia();
+        relogio.removeCallbacks(passa);
+        relogio.post(passa);
+    }
+
+    private class Arrasta implements View.OnTouchListener {
+        private float tx, ty;
+        private int x0, y0;
+        private boolean andou, segurou;
+        private final Runnable segura = () -> {
+            segurou = true;
+            startActivity(new Intent(Servico.this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        };
+
+        @SuppressLint("ClickableViewAccessibility")
+        @Override public boolean onTouch(View v, MotionEvent e) {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    tx = e.getRawX(); ty = e.getRawY(); x0 = lugar.x; y0 = lugar.y; andou = segurou = false;
+                    relogio.postDelayed(segura, 700);
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    float dx = e.getRawX() - tx, dy = e.getRawY() - ty;
+                    if (!andou && Math.hypot(dx, dy) < ViewConfiguration.get(Servico.this).getScaledTouchSlop()) return true;
+                    if (segurou) return true;
+                    andou = true;
+                    relogio.removeCallbacks(segura);
+                    DisplayMetrics d = getResources().getDisplayMetrics();
+                    lugar.x = Math.max(0, Math.min(Math.round(x0 + dx), d.widthPixels - v.getWidth()));
+                    lugar.y = Math.max(0, Math.min(Math.round(y0 + dy), d.heightPixels - v.getHeight()));
+                    wm.updateViewLayout(caixa, lugar);
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    relogio.removeCallbacks(segura);
+                    if (andou) {
+                        DisplayMetrics m = getResources().getDisplayMetrics();
+                        Ajustes.de(Servico.this).edit().putFloat("x", lugar.x / (float) Math.max(1, m.widthPixels - v.getWidth()))
+                                .putFloat("y", lugar.y / (float) Math.max(1, m.heightPixels - v.getHeight())).apply();
+                    } else if (!segurou && e.getActionMasked() == MotionEvent.ACTION_UP)
+                        Ajustes.de(Servico.this).edit().putBoolean("aberto", !Ajustes.aberto(Servico.this)).apply();
+                    return true;
+                default: return false;
+            }
+        }
+    }
+}

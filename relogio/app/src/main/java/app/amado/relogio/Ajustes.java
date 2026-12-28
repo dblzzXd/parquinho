@@ -1,0 +1,33 @@
+package app.amado.relogio;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import java.time.ZoneId;
+import java.util.TreeSet;
+
+/** O que fica guardado no tablet. */
+final class Ajustes {
+    static final ZoneId BRASILIA = ZoneId.of("America/Sao_Paulo");
+    static final int[] MINUTOS = {10, 15, 20, 25, 30, 40, 50, 60};
+    static final int MENOR = 20, MAIOR = 72;
+    private Ajustes() {}
+
+    static SharedPreferences de(Context c) { return c.getSharedPreferences("relogio", Context.MODE_PRIVATE); }
+    static boolean ligado(Context c) { return de(c).getBoolean("ligado", true); }
+    static boolean segundos(Context c) { return de(c).getBoolean("segundos", false); }
+    static boolean aberto(Context c) { return de(c).getBoolean("aberto", true); }
+    static int tamanho(Context c) { return de(c).getInt("tamanho", 38); }
+
+    /** Marcas "30 min atrás", em ordem: servem para comparar com a hora em que o prato foi lançado. */
+    static TreeSet<Integer> marcas(Context c) {
+        TreeSet<Integer> r = new TreeSet<>();
+        for (String s : de(c).getString("marcas", "30").split(",")) if (!s.isEmpty()) r.add(Integer.parseInt(s));
+        return r;
+    }
+
+    static void marcas(Context c, TreeSet<Integer> m) {
+        StringBuilder b = new StringBuilder();
+        for (int i : m) b.append(b.length() > 0 ? "," : "").append(i);
+        de(c).edit().putString("marcas", b.toString()).apply();
+    }
+}
