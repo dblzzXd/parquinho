@@ -19,7 +19,11 @@ jobs:
           javac -encoding UTF-8 -d /tmp/r relogio/app/src/main/java/app/amado/relogio/Regras.java relogio/testes/RegrasTeste.java
           java -cp /tmp/r app.amado.relogio.RegrasTeste
       - uses: actions/cache@v4 # a mesma assinatura em todas as versões, para instalar por cima da antiga
-        with: { path: ~/.android/debug.keystore, key: chave-relogio }
+        with: { path: ~/chave-relogio, key: chave-relogio-2 }
+      - run: |
+          mkdir -p ~/chave-relogio
+          [ -f ~/chave-relogio/chave.p12 ] || keytool -genkeypair -storetype PKCS12 -keystore ~/chave-relogio/chave.p12 -storepass relogio -alias relogio -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Relogio na tela"
+          echo "CHAVE=$HOME/chave-relogio/chave.p12" >> "$GITHUB_ENV"
       - run: gradle -p relogio assembleRelease --no-daemon
       - run: cp relogio/falso/build/outputs/apk/release/falso-release.apk falso.apk
       - run: cp relogio/app/build/outputs/apk/release/app-release.apk relogio.apk
@@ -43,6 +47,6 @@ jobs:
           mkdir -p relogio/telas && mogrify -resize 1000x -format jpg *.png 2>/dev/null || (sudo apt-get install -y -q imagemagick && mogrify -resize 1000x -format jpg *.png)
           mv *.jpg relogio/telas/ && git config user.name robo && git config user.email robo@users.noreply.github.com
           git add relogio/telas && git commit -m "Prints do teste" && git push
-      - if: github.ref == 'refs/heads/main'
+      - if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         env: { GH_TOKEN: "${{ github.token }}" }
         run: gh release create "relogio-${{ github.run_number }}" relogio.apk --title "Relógio na tela ${{ github.run_number }}" --notes "Abra relogio.apk no tablet para instalar."
