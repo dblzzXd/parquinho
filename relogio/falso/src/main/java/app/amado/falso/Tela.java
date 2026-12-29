@@ -37,7 +37,18 @@ public class Tela extends Activity {
         c.addView(new View(this), new LinearLayout.LayoutParams(-1, 320)); // espaço para o relógio, que fica em cima no centro
         return c;
     }
-    void onde(String nome, View v) { v.postDelayed(() -> { int[] p = new int[2]; v.getLocationOnScreen(p); Log.i("FALSO", nome + "=" + (p[0] + v.getWidth() / 2) + " " + (p[1] + v.getHeight() / 2)); }, 800); }
+    /** Diz ao teste onde está o botão, e repete enquanto ele estiver na tela. */
+    void onde(String nome, View v) {
+        v.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (!v.isAttachedToWindow()) return;
+                int[] p = new int[2];
+                v.getLocationOnScreen(p);
+                if (v.getWidth() > 0 && v.hasWindowFocus()) Log.i("FALSO", nome + "=" + (p[0] + v.getWidth() / 2) + " " + (p[1] + v.getHeight() / 2));
+                v.postDelayed(this, 700);
+            }
+        }, 800);
+    }
 
     @Override protected void onCreate(Bundle b) { super.onCreate(b); inicio(); }
     @Override public void onBackPressed() { inicio(); }

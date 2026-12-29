@@ -30,10 +30,11 @@ visivel "Relogio na tela"; echo "OK relógio na tela"
 adb shell settings put secure enabled_accessibility_services $P/$P.Leitor; adb shell settings put secure accessibility_enabled 1; sleep 3
 adb shell am start -W -n $P/.MainActivity; sleep 2; foto 2-analista-ligado
 adb root; sleep 3; adb wait-for-device; adb shell settings put global auto_time 0
-adb shell am start -W -n app.amado.falso/.Tela; sleep 3
+adb shell am start -W -n app.amado.falso/.Tela; sleep 5
 
 # lançar um pedido, como no vídeo
-toca pedido; sleep 2; toca tecla; toca tecla; toca avancar; sleep 1
+for i in 1 2 3; do toca pedido; sleep 3; if adb logcat -d -s FALSO | grep -q "tecla="; then break; fi; done
+toca tecla; toca tecla; toca avancar; sleep 1
 toca digito; toca digito; toca entrar; sleep 2; toca grupo; sleep 1; toca produto; sleep 2
 toca finalizar; toca enviar; sleep 3; foto 3-enviado
 adb shell input keyevent BACK; sleep 2
