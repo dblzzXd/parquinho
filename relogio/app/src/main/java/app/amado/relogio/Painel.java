@@ -136,7 +136,7 @@ final class Painel {
         TextView t = botao(rotulo, v -> { Ajustes.trocaTipo(c, i.nome); if (Servico.agora != null) Servico.agora.redesenha(); });
         t.setTextSize(14);
         t.setTextColor(0xFFB9BDC9);
-        t.setMinWidth(dp(76));
+        t.setMinWidth(dp(92));
         t.setPadding(dp(6), 0, dp(6), 0);
         t.setContentDescription(i.nome + ": " + rotulo.toLowerCase());
         return t;
@@ -171,7 +171,7 @@ final class Painel {
             LinearLayout l = new LinearLayout(c);
             l.setGravity(Gravity.CENTER_VERTICAL);
             l.setPadding(0, dp(3), 0, dp(3));
-            l.addView(tipo(i, "É bebida"), direita());
+            l.addView(tipo(i, "Não contar"), direita());
             TextView t = texto(18, CORES[Regras.cor(i.minutos(a), lim)], true);
             t.setText(frases.get(k));
             t.setMaxLines(3);
@@ -194,7 +194,7 @@ final class Painel {
                 LinearLayout l = new LinearLayout(c);
                 l.setGravity(Gravity.CENTER_VERTICAL);
                 l.setPadding(0, dp(3), 0, dp(3));
-                l.addView(tipo(i, "É prato"), direita());
+                l.addView(tipo(i, "Contar"), direita());
                 TextView t = texto(17, 0xFFB9BDC9, false);
                 t.setText(i.nome + " (lançado " + i.relogio() + ")");
                 l.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
