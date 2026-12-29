@@ -34,6 +34,7 @@ public class Tela extends Activity {
         TextView t = texto(titulo);
         t.setGravity(Gravity.CENTER);
         c.addView(t);
+        c.addView(new View(this), new LinearLayout.LayoutParams(-1, 320)); // espaço para o relógio, que fica em cima no centro
         return c;
     }
     void onde(String nome, View v) { v.postDelayed(() -> { int[] p = new int[2]; v.getLocationOnScreen(p); Log.i("FALSO", nome + "=" + (p[0] + v.getWidth() / 2) + " " + (p[1] + v.getHeight() / 2)); }, 800); }
