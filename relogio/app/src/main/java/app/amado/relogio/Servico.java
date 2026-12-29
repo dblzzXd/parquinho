@@ -184,8 +184,9 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
         });
         LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-2, -2);
         pp.topMargin = dp(10);
-        caixa.addView(avisoTit);
-        caixa.addView(avisoTxt);
+        // largura do próprio texto: no padrão do Android ela seguiria só o botão, e o aviso sairia cortado
+        caixa.addView(avisoTit, new LinearLayout.LayoutParams(-2, -2));
+        caixa.addView(avisoTxt, new LinearLayout.LayoutParams(-2, -2));
         caixa.addView(passei, pp);
 
         lugar = new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,

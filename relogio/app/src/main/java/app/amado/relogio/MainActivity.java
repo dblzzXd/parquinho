@@ -84,7 +84,7 @@ public class MainActivity extends Activity {
         Ajustes.migra(this);
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(dp(24), dp(32), dp(24), dp(40));
+        c.setPadding(dp(24), dp(96), dp(24), dp(40)); // em cima fica o relógio
         c.addView(texto("Relógio na tela", 34, true));
         estado = texto("", 18, false);
         c.addView(estado, linha(dp(8)));

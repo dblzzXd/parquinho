@@ -147,7 +147,7 @@ final class Painel {
 
     private void monta(String nome, String sub, List<Regras.Item> itens, List<Memoria.Aviso> mesas, List<Regras.Item> fora, boolean comMesa) {
         LocalDateTime a = Memoria.agora();
-        int ruins = 0, perto = 0;
+        int ruins = mesas.size(), perto = 0;
         StringBuilder s = new StringBuilder(nome).append(sub).append(verFora).append(fora.size());
         List<String> frases = new ArrayList<>();
         for (Regras.Item i : itens) {
@@ -161,7 +161,7 @@ final class Painel {
         if (aberto && assinatura.contentEquals(s)) return; // nada mudou: não mexe na rolagem
         assinatura = s.toString();
         titulo.setText(nome);
-        String conta = itens.isEmpty() ? "Nenhum prato na lista." : ruins == 0 && perto == 0 ? "Pratos no tempo." : (ruins > 0 ? ruins + " para conferir" : "") + (ruins > 0 && perto > 0 ? ", " : "") + (perto > 0 ? perto + " perto do limite" : "") + ".";
+        String conta = itens.isEmpty() && mesas.isEmpty() ? "Nenhum prato na lista." : ruins == 0 && perto == 0 ? "Pratos no tempo." : (ruins > 0 ? ruins + " para conferir" : "") + (ruins > 0 && perto > 0 ? ", " : "") + (perto > 0 ? perto + " perto do limite" : "") + ".";
         resumo.setText(sub.isEmpty() ? conta : sub + "\n" + conta);
         lista.removeAllViews();
         for (Memoria.Aviso v : mesas) {
