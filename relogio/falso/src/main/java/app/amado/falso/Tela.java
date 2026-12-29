@@ -1,6 +1,8 @@
 package app.amado.falso;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.ProgressDialog;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.util.Log;
@@ -12,14 +14,15 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
+import android.widget.Toast;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 
-/** Imita as telas Mesas Abertas e Parcial do iMenu, com nomes inventados e horas contadas a partir de agora. */
+/** Imita as telas do iMenu (lançar um pedido, Mesas Abertas e Parcial), com nomes inventados e horas contadas a partir de agora. */
 public class Tela extends Activity {
-    static final Object[][] ITENS = {{"FULANO", 68, "1,000", "CARNE DE SOL C/MACAXEIRA ENT", "R$ 64,00"}, {"FULANO", 68, "1,000", "CER ORIGINAL 600ML", "R$ 20,00"},
-            {"BELTRANA", 47, "2,000", "TACA DE VINHO SECO", "R$ 68,00"}, {"BELTRANA", 12, "1,000", "CASQUINHA DE SIRI NA MANTEIGA", "R$ 26,00"}};
+    static final Object[][] ITENS = {{"FULANO", 68, "1,000", "P/3 PICANHA ARGENTINA NA CHAPA", "R$ 228,00"}, {"FULANO", 68, "1,000", "CER ORIGINAL 600ML", "R$ 20,00"}, {"FULANO", 60, "65,000", "DIFERENCA 4", "R$ 65,00"},
+            {"BELTRANA", 47, "1,000", "CASQUINHA DE SIRI NA MANTEIGA", "R$ 26,00"}, {"BELTRANA", 12, "1,000", "P/2 PEIXE BRANCO C/CAMARAO", "R$ 158,00"}};
     boolean detalhada;
 
     TextView texto(String s) { TextView t = new TextView(this); t.setText(s); t.setTextSize(17); t.setTextColor(Color.WHITE); t.setPadding(8, 0, 8, 0); return t; }
@@ -31,18 +34,85 @@ public class Tela extends Activity {
         TextView t = texto(titulo);
         t.setGravity(Gravity.CENTER);
         c.addView(t);
+        c.addView(new View(this), new LinearLayout.LayoutParams(-1, 320)); // espaço para o relógio, que fica em cima no centro
         return c;
     }
-    void onde(String nome, View v) { v.postDelayed(() -> { int[] p = new int[2]; v.getLocationOnScreen(p); Log.i("FALSO", nome + "=" + (p[0] + v.getWidth() / 2) + " " + (p[1] + v.getHeight() / 2)); }, 800); }
+    /** Diz ao teste onde está o botão, e repete enquanto ele estiver na tela. */
+    void onde(String nome, View v) {
+        v.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (!v.isAttachedToWindow()) return;
+                int[] p = new int[2];
+                v.getLocationOnScreen(p);
+                if (v.getWidth() > 0 && v.hasWindowFocus()) Log.i("FALSO", nome + "=" + (p[0] + v.getWidth() / 2) + " " + (p[1] + v.getHeight() / 2));
+                v.postDelayed(this, 700);
+            }
+        }, 800);
+    }
 
-    @Override protected void onCreate(Bundle b) { super.onCreate(b); mesas(); }
-    @Override public void onBackPressed() { mesas(); }
+    @Override protected void onCreate(Bundle b) { super.onCreate(b); inicio(); }
+    @Override public void onBackPressed() { inicio(); }
+
+    void vai(LinearLayout c, String s, String nome, Runnable f) { Button b = new Button(this); b.setText(s); b.setOnClickListener(v -> v.post(f)); onde(nome, b); c.addView(b); }
+
+    void inicio() {
+        LinearLayout c = coluna("next food");
+        vai(c, "PEDIDO", "pedido", this::numero);
+        vai(c, "CONTA", "conta", this::mesas);
+        setContentView(c);
+    }
+
+    void numero() {
+        LinearLayout c = coluna("Número da Mesa");
+        TextView n = texto(""), m = texto("Mesa");
+        c.addView(n); c.addView(m);
+        vai(c, "2", "tecla", () -> { n.append("2"); m.setText("Mesa " + n.getText()); });
+        vai(c, "AVANÇAR", "avancar", this::senha);
+        setContentView(c);
+    }
+
+    void senha() {
+        LinearLayout c = coluna("Atendente");
+        TextView n = texto("");
+        c.addView(n); c.addView(texto("INSIRA A SENHA"));
+        vai(c, "7", "digito", () -> n.append("*"));
+        vai(c, "AVANÇAR", "entrar", this::grupos);
+        setContentView(c);
+    }
+
+    void grupos() {
+        LinearLayout c = coluna("Grupos");
+        vai(c, "CARNES P/3", "grupo", this::produtos);
+        vai(c, "FINALIZAR", "finalizar", this::itens);
+        setContentView(c);
+    }
+
+    void produtos() {
+        LinearLayout c = coluna("Produtos");
+        vai(c, "P/3 PICANHA ARGENTINA NA CHAPA R$ 228,00", "produto", () -> { Toast.makeText(this, "Item adicionado!", Toast.LENGTH_SHORT).show(); grupos(); });
+        setContentView(c);
+    }
+
+    void itens() {
+        LinearLayout c = coluna("Itens");
+        ListView l = new ListView(this);
+        l.setAdapter(new ArrayAdapter<String>(this, 0, new String[]{"1,000 P/3 PICANHA ARGENTINA NA CHAPA", "2,000 AGUA S/GAS", "1,000 LASANHA BOLONHESA"}) {
+            @Override public View getView(int i, View v, ViewGroup g) { return linha(texto(getItem(i)), null, null, texto("R$ 8,00")); }
+        });
+        c.addView(l, new LinearLayout.LayoutParams(-1, 600));
+        vai(c, "ENVIAR", "enviar", () -> {
+            inicio();
+            ProgressDialog p = ProgressDialog.show(this, "", "Conectando...");
+            getWindow().getDecorView().postDelayed(() -> { p.dismiss(); new AlertDialog.Builder(this).setTitle("Envio de Pedido").setMessage("Sucesso").setPositiveButton("OK", null).show(); }, 900);
+        });
+        setContentView(c);
+    }
 
     void mesas() {
         detalhada = false;
         LinearLayout c = coluna("Mesas Abertas");
         ListView l = new ListView(this);
-        l.setAdapter(new ArrayAdapter<String>(this, 0, new String[]{"MESA 7", "MESA 10", "MESA 16", "MESA 18"}) {
+        l.setAdapter(new ArrayAdapter<String>(this, 0, new String[]{"MESA 7 ( )", "MESA 10 ( )", "MESA 16 (CLIENTE INVENTADO)", "MESA 22 ( )", "MESA 101 ( )"}) {
             @Override public View getView(int i, View v, ViewGroup g) { TextView t = texto(getItem(i)); t.setPadding(8, 30, 8, 30); if (i == 0) onde("mesa", t); return t; }
         });
         l.setOnItemClickListener((p, v, i, id) -> v.post(this::parcial)); // depois do toque terminar, como quem abre outra janela

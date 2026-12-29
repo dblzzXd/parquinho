@@ -24,6 +24,8 @@ public class RegrasTeste {
     }
     static void ok(String n, List<Regras.Pedaco> l, String quer) { ok(n, AGORA, l, quer); }
 
+    static void sim(String n, boolean v) { if (!v) ruins++; System.out.println((v ? "OK  " : "XX  ") + n); }
+
     public static void main(String[] a) {
         // medidas da tela real do iMenu (1080 de largura)
         List<Regras.Pedaco> im = new ArrayList<>();
@@ -58,12 +60,27 @@ public class RegrasTeste {
         ok("tela sem hora", tela("Mesa 4", "Moqueca|R$ 146,00", "Adicionar"), "4");
         for (String n : new String[]{"CER ORIGINAL 600ML", "TACA DE VINHO SECO", "AGUA S/GAS", "AGUA DE COCO", "REFRI LATA", "SUCO COPO", "CAIPIROSKA SMIRNOFF", "HEINEKEN LN", "Vinho Malbec 750ml", "Café expresso", "Aperol Spritz", "DOSE OLD PARR"}) if (!Regras.bebida(n)) { ruins++; System.out.println("XX  devia ser bebida: " + n); }
         for (String n : new String[]{"CARNE DE SOL C/MACAXEIRA ENT", "CASQUINHA DE SIRI NA MANTEIGA", "FILE AO MOLHO DE VINHO", "CAMARAOZADA AO COCO", "MOUSSE DE CHOCOLATE", "CALDINHO DE PEIXE", "Picanha Argentina"}) if (Regras.bebida(n)) { ruins++; System.out.println("XX  devia ser prato: " + n); }
-        String fb = Regras.frase(new Regras.Item("1", "Suco", AGORA.minusMinutes(8), false), AGORA, 10) + " / " + Regras.frase(new Regras.Item("1", "Suco", AGORA.minusMinutes(10), false), AGORA, 10);
-        if (!fb.equals("Suco: 8 min, faltam 2 min para os 10 min / Suco: em atraso, 10 min (lançado 19:29)")) { ruins++; System.out.println("XX  " + fb); } else System.out.println("OK  bebida com 10 minutos");
-        Regras.Item i = new Regras.Item("1", "Moqueca", AGORA.minusMinutes(68), false), s = new Regras.Item("1", "Suco", AGORA.minusMinutes(47), false), q = new Regras.Item("1", "Pastel", AGORA.minusMinutes(12), false);
+        Regras.Item i = new Regras.Item("1", "Moqueca", AGORA.minusMinutes(68), false), s = new Regras.Item("1", "Bobó", AGORA.minusMinutes(52), false), q = new Regras.Item("1", "Picanha", AGORA.minusMinutes(49), false);
         String fr = Regras.frase(i, AGORA, 60) + " / " + Regras.frase(s, AGORA, 60) + " / " + Regras.frase(q, AGORA, 60);
-        boolean v = fr.equals("Moqueca: em atraso, 1h08 (lançado 18:31) / Suco: 47 min, faltam 13 min para 1 hora / Pastel: 12 min (lançado 19:27)");
+        boolean v = fr.equals("Moqueca: 1h08. Confere se já saiu (lançado 18:31) / Bobó: 52 min, faltam 8 min para 1 hora / Picanha: 49 min (lançado 18:50)");
         System.out.println((v ? "OK  frases" : "XX  " + fr)); if (!v) ruins++;
+        // telas do vídeo de lançamento
+        sim("tela do número da mesa", Regras.qual(tela("Número da Mesa", "1|2|3", "<<<|0", "22", "Mesa 22", "VOLTAR|AVANÇAR")) == Regras.Qual.NUMERO && Regras.mesas(tela("Número da Mesa", "22", "Mesa 22")).toString().equals("[22]"));
+        sim("tela da senha é ignorada", Regras.qual(tela("Atendente", "1|2|3", "****", "INSIRA A SENHA", "VOLTAR|AVANÇAR")) == Regras.Qual.SENHA && Regras.qual(tela("Config", "User / Senha|a|b")) == Regras.Qual.SENHA);
+        List<Regras.Pedaco> it1 = tela("Itens", "1,000 AGUA S/GAS|R$ 8,00|X", "2,000 P/3 PICANHA ARGENTINA NA CHAPA|R$ 228,00|X", "65,000 DIFERENCA 4|R$ 65,00|X", "VOLTAR|ENVIAR");
+        List<Regras.Pedaco> it2 = tela("Itens", "1,000|AGUA S/GAS|R$ 8,00|X", "2,000|P/3 PICANHA ARGENTINA NA CHAPA|R$ 228,00|X", "65,000|DIFERENCA 4|R$ 65,00|X", "VOLTAR|ENVIAR");
+        String qi = "[Agua s/gas, Picanha argentina na chapa p/3]";
+        sim("itens do pedido", Regras.qual(it1) == Regras.Qual.ITENS && Regras.itensDoPedido(it1, AGORA).toString().equals(qi) && Regras.itensDoPedido(it2, AGORA).toString().equals(qi));
+        sim("envio com sucesso", Regras.qual(tela("Envio de Pedido", "Sucesso", "OK")) == Regras.Qual.ENVIADO && Regras.qual(tela("Envio de Pedido", "Erro ao conectar", "OK")) == Regras.Qual.OUTRA);
+        List<Regras.Pedaco> ab = tela("Mesas Abertas", "MESA 7 ( )", "MESA 42 (FULANO)", "MESA 100 ( )", "VOLTAR");
+        sim("mesas abertas, sem o nome do cliente", Regras.qual(ab) == Regras.Qual.ABERTAS && Regras.mesas(ab).toString().equals("[7, 42, 100]"));
+        sim("viagem fora do salão", !Regras.salao("101") && !Regras.salao("299") && Regras.salao("47"));
+        sim("praças", Regras.praca("42") == 4 && Regras.praca("27") == 3 && Regras.praca("16") == 2 && Regras.praca("2") == 1 && Regras.praca("99") == 0);
+        sim("tempo pelo movimento", Regras.base(28) == 40 && Regras.base(7) == 40 && Regras.base(6) == 60 && Regras.base(3) == 60 && Regras.base(2) == 90 && Regras.base(0) == 90);
+        Regras.Item la = new Regras.Item("1", "Lasanha de camarao", AGORA, false); la.base = 90;
+        sim("lasanha com casa lotada: 2 horas", Regras.limite(la) == 120);
+        for (String n : new String[]{"Picanha argentina na chapa p/3", "P/3 PEIXE BRANCO C/CAMARAO E LEGUMES NA CHAPA", "LASANHA BOLONHESA", "TILAPIA CROCANTE", "Chiclete de camarao p/2", "RISOTO DE CAMARAO"}) sim("prato: " + n, Regras.prato(n));
+        for (String n : new String[]{"AGUA S/GAS", "PASTEL DE CAMARAO", "CASQUINHA DE SIRI", "CARNE DE SOL C/MACAXEIRA ENT", "CAMARAO ALHO E OLEO", "PUDIM DE LEITE", "SALADA TROPICAL", "ISCA DE PEIXE", "ARROZ BRANCO", "CER ORIGINAL 600ML"}) sim("fora: " + n, !Regras.prato(n));
         if (ruins > 0) { System.out.println(ruins + " ruins"); System.exit(1); }
     }
 }

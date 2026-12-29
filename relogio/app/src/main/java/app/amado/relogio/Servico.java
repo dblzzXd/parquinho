@@ -21,6 +21,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
@@ -33,9 +34,11 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
-/** Mantém o relógio por cima dos outros aplicativos. Arrastar muda de lugar; tocar abre ou fecha o analista e as marcas; segurar abre os ajustes. */
+/** Mantém o relógio por cima dos outros aplicativos. Cresce para dar um aviso. Arrastar muda de lugar; tocar abre ou fecha a lista; segurar abre os ajustes. */
 public class Servico extends Service implements SharedPreferences.OnSharedPreferenceChangeListener {
     static final String DESLIGAR = "desligar";
     private static final DateTimeFormatter HM = DateTimeFormatter.ofPattern("HH:mm"), HMS = DateTimeFormatter.ofPattern("HH:mm:ss");
@@ -44,7 +47,11 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
     private WindowManager wm;
     private WindowManager.LayoutParams lugar;
     private LinearLayout caixa;
-    private TextView hora, marcas, atrasos;
+    private static final int CRESCE = 20000, CADA = 3000; // a janelinha fica crescida 20 s, trocando de aviso a cada 3 s
+    private TextView hora, marcas, atrasos, avisoTit, avisoTxt, passei;
+    private List<Memoria.Aviso> fila = new ArrayList<>();
+    private int vez;
+    private long ate, trocaEm;
     private Painel painel;
     private String mesaVista = "", mesaFechada = "";
     static Servico agora;
@@ -71,6 +78,7 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
 
     @Override public void onCreate() {
         super.onCreate();
+        Ajustes.migra(this);
         avisoFixo();
         if (!Settings.canDrawOverlays(this)) { stopSelf(); return; }
         wm = getSystemService(WindowManager.class);
@@ -115,7 +123,7 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
         PendingIntent abre = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent para = PendingIntent.getService(this, 1, new Intent(this, Servico.class).setAction(DESLIGAR), PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(this, "relogio").setSmallIcon(R.drawable.aviso_peq).setContentTitle("Relógio na tela")
-                .setContentText("Toque para mudar o tamanho e as marcas.").setContentIntent(abre).setOngoing(true)
+                .setContentText("Toque para abrir os ajustes.").setContentIntent(abre).setOngoing(true)
                 .addAction(new Notification.Action.Builder(null, "Desligar", para).build()).build();
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(1, n);
@@ -150,6 +158,36 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
         caixa.addView(marcas);
         atrasos = texto(0xFFFF6B5E);
         caixa.addView(atrasos);
+        avisoTit = texto(Color.WHITE);
+        avisoTxt = texto(Color.WHITE);
+        avisoTit.setTextSize(24);
+        avisoTxt.setTextSize(20);
+        avisoTit.setPadding(0, dp(8), 0, 0);
+        avisoTxt.setPadding(0, dp(4), 0, 0);
+        avisoTxt.setLineSpacing(0, 1.15f);
+        avisoTxt.setMaxWidth(dp(380));
+        passei = texto(0xFF1B1110);
+        passei.setText("Já passei");
+        passei.setTextSize(18);
+        passei.setMinHeight(dp(48));
+        passei.setPadding(dp(24), 0, dp(24), 0);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(0xFFFFD91A);
+        g.setCornerRadius(dp(10));
+        passei.setBackground(g);
+        passei.setOnClickListener(v -> {
+            if (vez >= fila.size()) return;
+            Memoria.atendeu(this, fila.get(vez).mesa);
+            fila.remove(vez);
+            if (vez >= fila.size()) vez = 0;
+            redesenha();
+        });
+        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-2, -2);
+        pp.topMargin = dp(10);
+        // largura do próprio texto: no padrão do Android ela seguiria só o botão, e o aviso sairia cortado
+        caixa.addView(avisoTit, new LinearLayout.LayoutParams(-2, -2));
+        caixa.addView(avisoTxt, new LinearLayout.LayoutParams(-2, -2));
+        caixa.addView(passei, pp);
 
         lugar = new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -195,25 +233,58 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
         redesenha();
     }
 
-    /** O painel mostra a mesa aberta; fora dela, o relógio diz quantos itens lembrados passaram do limite. */
+    private final Runnable troca = new Runnable() {
+        @Override public void run() {
+            if (SystemClock.uptimeMillis() >= trocaEm) {
+                vez = fila.isEmpty() ? 0 : (vez + 1) % fila.size();
+                trocaEm = SystemClock.uptimeMillis() + CADA;
+            }
+            redesenha();
+        }
+    };
+
+    /** O relógio cresce para dar os avisos novos e depois volta, só com o número do que falta conferir. */
     void redesenha() {
         if (caixa == null || painel == null) return;
-        List<Regras.Item> fora = Memoria.lembrados(this);
-        atrasos.setText(fora.size() + " em atraso");
-        atrasos.setVisibility(fora.isEmpty() ? View.GONE : View.VISIBLE);
-        if (!mesaVista.isEmpty()) {
-            if (!mesaVista.equals(mesaFechada)) painel.mostra(Memoria.mesa.isEmpty() ? "Esta mesa" : "Mesa " + Memoria.mesa, Memoria.pendentes(this), false);
-        } else if (painel.aberto()) {
-            if (fora.isEmpty()) painel.fecha(); else painel.mostra("Em atraso", fora, true);
+        List<Memoria.Aviso> novos = Memoria.novos(this);
+        long a = SystemClock.uptimeMillis();
+        if (!novos.isEmpty()) {
+            if (a >= ate) { fila = novos; vez = 0; }
+            else for (Memoria.Aviso n : novos) { fila.removeIf(v -> v.chave.equals(n.chave)); fila.add(n); }
+            fila.sort(Comparator.comparing((Memoria.Aviso v) -> -v.passou));
+            if (vez >= fila.size()) vez = 0;
+            ate = a + Math.max(CRESCE, Math.min(8, fila.size()) * CADA);
+            trocaEm = a + CADA;
         }
+        if (a >= ate) fila.clear();
+        boolean cresce = !fila.isEmpty();
+        relogio.removeCallbacks(troca);
+        if (cresce) relogio.postDelayed(troca, Math.max(50, Math.min(trocaEm, ate) - a));
+
+        int faltam = 0;
+        for (Memoria.Aviso v : Memoria.avisos(this)) if (v.cor == Regras.VERMELHO) faltam++;
+        atrasos.setText(faltam + (faltam == 1 ? " aviso" : " avisos"));
+        atrasos.setVisibility(faltam == 0 || cresce ? View.GONE : View.VISIBLE);
+        avisoTit.setVisibility(cresce ? View.VISIBLE : View.GONE);
+        avisoTxt.setVisibility(cresce ? View.VISIBLE : View.GONE);
+        passei.setVisibility(cresce && fila.get(vez).deMesa ? View.VISIBLE : View.GONE);
+        if (cresce) {
+            Memoria.Aviso v = fila.get(vez);
+            avisoTit.setText(v.titulo + (fila.size() > 1 ? "  (" + (vez + 1) + " de " + fila.size() + ")" : ""));
+            avisoTit.setTextColor(v.cor == Regras.VERMELHO ? 0xFFFF6B5E : 0xFFFFD91A);
+            avisoTxt.setText(v.texto);
+        }
+        if (!mesaVista.isEmpty()) { if (!mesaVista.equals(mesaFechada)) painel.mostraMesa(); }
+        else if (painel.aberto()) painel.mostraSalao();
     }
 
+    /** Toque no relógio: abre ou fecha a lista. */
     private void tocou() {
-        if (painel.aberto()) { mesaFechada = mesaVista; painel.fecha(); return; }
-        if (!mesaVista.isEmpty()) { mesaFechada = ""; redesenha(); return; }
-        List<Regras.Item> fora = Memoria.lembrados(this);
-        if (!fora.isEmpty()) painel.mostra("Em atraso", fora, true);
-        else Ajustes.de(this).edit().putBoolean("aberto", !Ajustes.aberto(this)).apply();
+        ate = 0;
+        if (painel.aberto()) { mesaFechada = mesaVista; painel.fecha(); }
+        else if (!mesaVista.isEmpty()) mesaFechada = "";
+        else painel.mostraSalao();
+        redesenha();
     }
 
     void fechouPainel() { mesaFechada = mesaVista; }
@@ -224,7 +295,7 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
         SharedPreferences p = Ajustes.de(this);
         DisplayMetrics d = getResources().getDisplayMetrics();
         lugar.x = Math.round(p.getFloat("x", .5f) * Math.max(0, d.widthPixels - caixa.getWidth()));
-        lugar.y = Math.round(p.getFloat("y", .06f) * Math.max(0, d.heightPixels - caixa.getHeight()));
+        lugar.y = Math.round(p.getFloat("y", 0f) * Math.max(0, d.heightPixels - caixa.getHeight()));
         if (caixa.isAttachedToWindow()) wm.updateViewLayout(caixa, lugar);
     }
 

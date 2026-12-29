@@ -14,6 +14,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -37,7 +38,7 @@ public class MainActivity extends Activity {
     private Button liga, segundos;
     private TextView estado;
     private GridLayout grade, limites;
-    private TextView analista;
+    private TextView analista, movimento;
     private Button app, leitura;
 
     private int dp(int v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics())); }
@@ -80,9 +81,10 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Ajustes.migra(this);
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(dp(24), dp(32), dp(24), dp(40));
+        c.setPadding(dp(24), dp(96), dp(24), dp(40)); // em cima fica o relógio
         c.addView(texto("Relógio na tela", 34, true));
         estado = texto("", 18, false);
         c.addView(estado, linha(dp(8)));
@@ -96,10 +98,13 @@ public class MainActivity extends Activity {
         c.addView(leitura, linha(dp(12)));
         app = botao(v -> escolheApp());
         c.addView(app, linha(dp(10)));
-        c.addView(texto("Prato: atraso a partir de", 18, true), linha(dp(20)));
-        c.addView(texto("As bebidas ficam fora da conta.", 16, false), linha(dp(2)));
-        limites = grade(Ajustes.LIMITES, m -> Ajustes.de(this).edit().putInt("limite", m).apply());
+        c.addView(texto("Movimento da casa", 18, true), linha(dp(20)));
+        movimento = texto("", 16, false);
+        c.addView(movimento, linha(dp(2)));
+        limites = grade(Ajustes.MOVIMENTOS, m -> { Ajustes.de(this).edit().putInt("movimento", m).commit(); Memoria.refazBase(this); if (Servico.agora != null) Servico.agora.redesenha(); });
+        limites.setColumnCount(2);
         c.addView(limites, linha(dp(6)));
+        c.addView(texto("Só prato principal conta. Lasanhas e tilápia crocante têm 30 min a mais.", 16, false), linha(dp(6)));
         Button lido = botao(v -> mostraLido());
         pinta(lido, "Ver o que foi lido", false);
         c.addView(lido, linha(dp(12)));
@@ -120,14 +125,14 @@ public class MainActivity extends Activity {
         c.addView(segundos, linha(dp(12)));
 
         c.addView(texto("Marcas de minutos", 22, true), linha(dp(32)));
-        c.addView(texto("Mostra no relógio que horas eram há tantos minutos. Se o item foi lançado antes dessa hora, já passou do tempo. Pode deixar tudo desligado: o analista avisa do mesmo jeito.", 17, false), linha(dp(6)));
+        c.addView(texto("Mostra embaixo do relógio que horas eram há 30 min, por exemplo. Não precisa ligar: os avisos funcionam sem isso.", 17, false), linha(dp(6)));
         grade = grade(Ajustes.MINUTOS, m -> {
             TreeSet<Integer> l = Ajustes.marcas(this);
             if (!l.remove(m)) l.add(m);
             Ajustes.marcas(this, l);
         });
         c.addView(grade, linha(dp(10)));
-        c.addView(texto("Arraste o relógio para mudar de lugar. Um toque abre ou fecha o analista; sem mesa aberta, mostra ou esconde as marcas. Segurar abre esta tela.", 17, false), linha(dp(28)));
+        c.addView(texto("Arraste o relógio para mudar de lugar. Um toque abre a lista de pratos e mesas. Segurar abre esta tela.", 17, false), linha(dp(28)));
 
         LinearLayout meio = new LinearLayout(this); // no tablet deitado, a coluna não estica demais
         meio.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -181,10 +186,9 @@ public class MainActivity extends Activity {
     }
 
     private void mostraLido() {
-        String tudo = Memoria.lidoResumo + "\n\n" + Memoria.lido;
-        if (Memoria.lido.isEmpty() && Memoria.lidoResumo.isEmpty()) tudo = "Nada foi lido ainda. Abra uma mesa no aplicativo de pedidos, toque em Detalhada e volte aqui.";
+        String tudo = "Últimos lançamentos:\n" + (Memoria.ultimos.isEmpty() ? "nenhum ainda" : String.join("\n", Memoria.ultimos)) + "\n\nA última leitura levou " + Memoria.gasto + " milésimos de segundo.\n\nÚltima tela lida:\n" + (Memoria.lido.isEmpty() ? "nenhuma ainda" : Memoria.lidoResumo + "\n\n" + Memoria.lido);
         String t = tudo;
-        new AlertDialog.Builder(this).setTitle("Última leitura").setMessage(t).setPositiveButton("Fechar", null)
+        new AlertDialog.Builder(this).setTitle("O que foi lido").setMessage(t).setPositiveButton("Fechar", null)
                 .setNeutralButton("Copiar", (d, i) -> getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("leitura", t))).show();
     }
 
@@ -193,9 +197,7 @@ public class MainActivity extends Activity {
         if (Ajustes.app(this).isEmpty()) for (ResolveInfo r : apps()) if (r.loadLabel(getPackageManager()).toString().trim().equalsIgnoreCase("iMenu")) guardaApp(r.activityInfo.packageName);
         Servico.liga(this); desenha(); }
 
-    private void marca(GridLayout g, int valor) {
-        for (int i = 0; i < g.getChildCount(); i++) { Button x = (Button) g.getChildAt(i); pinta(x, Regras.limite((Integer) x.getTag()), (Integer) x.getTag() == valor); }
-    }
+    private static String nomeMovimento(int m) { return m == 0 ? "Automático" : (m == 40 ? "Tranquilo: " : m == 60 ? "Quase cheio: " : "Lotado: ") + Regras.limite(m); }
 
     private void aperta() {
         if (!Settings.canDrawOverlays(this)) {
@@ -218,10 +220,11 @@ public class MainActivity extends Activity {
             Button x = (Button) grade.getChildAt(i);
             pinta(x, x.getTag() + " min", l.contains((Integer) x.getTag()));
         }
-        marca(limites, Ajustes.limite(this));
+        for (int i = 0; i < limites.getChildCount(); i++) { Button x = (Button) limites.getChildAt(i); pinta(x, nomeMovimento((Integer) x.getTag()), (Integer) x.getTag() == Ajustes.movimento(this)); }
+        movimento.setText(Memoria.movimento(this) + (Ajustes.movimento(this) == 0 ? ". No automático, ele conta as mesas quando alguém abre Conta no iMenu." : "."));
         boolean le = Leitor.ligado(this);
         String nome = nomeDoApp();
-        analista.setText(!le ? "Falta ligar a leitura da tela. Ela lê só o aplicativo de pedidos, e nada sai do tablet." : nome.isEmpty() ? "Falta escolher o aplicativo de pedidos." : !on || !pode ? "Ligue o relógio para o resultado aparecer." : "Pronto. No " + nome + ", abra a mesa e toque em Detalhada.");
+        analista.setText(!le ? "Falta ligar a leitura da tela. Ela lê só o aplicativo de pedidos, e nada sai do tablet." : nome.isEmpty() ? "Falta escolher o aplicativo de pedidos." : !on || !pode ? "Ligue o relógio para o resultado aparecer." : "Pronto. No " + nome + ", é só lançar o pedido normalmente." + (Leitor.pausaAte > SystemClock.uptimeMillis() ? " A leitura está em pausa, porque ele ficou lento." : ""));
         pinta(leitura, le ? "Leitura da tela: ligada" : "Ligar a leitura da tela", !le);
         pinta(app, nome.isEmpty() ? "Escolher o aplicativo de pedidos" : "Aplicativo de pedidos: " + nome, nome.isEmpty());
     }
