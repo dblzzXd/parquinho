@@ -2,7 +2,14 @@ set -e
 P=app.amado.relogio
 visivel() { adb shell dumpsys window windows | grep -q "$1"; }
 foto() { adb exec-out screencap -p > "$1.png"; }
-toca() { adb shell input tap $(adb logcat -d -s FALSO | grep "$1=" | tail -1 | sed "s/.*$1=//" | tr -d '\r'); }
+toca() { # espera a tela de teste dizer onde está o botão
+  for i in $(seq 1 30); do
+    A=$(adb logcat -d -s FALSO | grep "$1=" | tail -1 | sed "s/.*$1=//" | tr -d '\r' || true)
+    if [ -n "$A" ]; then adb shell input tap $A; return; fi
+    sleep 1
+  done
+  echo "não achei $1 na tela de teste"; exit 1
+}
 if [ -f antiga/relogio.apk ]; then
   adb install antiga/relogio.apk
   if adb install -r relogio.apk; then echo "OK instala por cima da versão publicada"; else echo "AVISO: assinatura diferente, precisa desinstalar a antiga"; adb uninstall $P; fi
