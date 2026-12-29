@@ -36,7 +36,7 @@ public class MainActivity extends Activity {
     private static final int SOL = 0xFFFFD91A, CINZA = 0xFF2B2D35;
     private Button liga, segundos;
     private TextView estado;
-    private GridLayout grade, limites, limitesBebida;
+    private GridLayout grade, limites;
     private TextView analista;
     private Button app, leitura;
 
@@ -96,10 +96,8 @@ public class MainActivity extends Activity {
         c.addView(leitura, linha(dp(12)));
         app = botao(v -> escolheApp());
         c.addView(app, linha(dp(10)));
-        c.addView(texto("Bebida: atraso a partir de", 18, true), linha(dp(20)));
-        limitesBebida = grade(Ajustes.LIMITES_BEBIDA, m -> Ajustes.de(this).edit().putInt("limiteBebida", m).apply());
-        c.addView(limitesBebida, linha(dp(6)));
-        c.addView(texto("Prato: atraso a partir de", 18, true), linha(dp(16)));
+        c.addView(texto("Prato: atraso a partir de", 18, true), linha(dp(20)));
+        c.addView(texto("As bebidas ficam fora da conta.", 16, false), linha(dp(2)));
         limites = grade(Ajustes.LIMITES, m -> Ajustes.de(this).edit().putInt("limite", m).apply());
         c.addView(limites, linha(dp(6)));
         Button lido = botao(v -> mostraLido());
@@ -220,8 +218,7 @@ public class MainActivity extends Activity {
             Button x = (Button) grade.getChildAt(i);
             pinta(x, x.getTag() + " min", l.contains((Integer) x.getTag()));
         }
-        marca(limitesBebida, Ajustes.limiteBebida(this));
-        marca(limites, Ajustes.limitePrato(this));
+        marca(limites, Ajustes.limite(this));
         boolean le = Leitor.ligado(this);
         String nome = nomeDoApp();
         analista.setText(!le ? "Falta ligar a leitura da tela. Ela lê só o aplicativo de pedidos, e nada sai do tablet." : nome.isEmpty() ? "Falta escolher o aplicativo de pedidos." : !on || !pode ? "Ligue o relógio para o resultado aparecer." : "Pronto. No " + nome + ", abra a mesa e toque em Detalhada.");

@@ -31,7 +31,7 @@ final class Painel {
     private final LinearLayout caixa, lista;
     private final ScrollView rolo;
     private final TextView titulo, resumo, todos;
-    private boolean aberto;
+    private boolean aberto, verBebidas;
     private String assinatura = "";
     private List<Regras.Item> mostrados = new ArrayList<>();
     private List<Regras.Item> desfaz;
@@ -122,7 +122,7 @@ final class Painel {
 
     boolean aberto() { return aberto; }
 
-    void fecha() { if (aberto) { wm.removeView(caixa); aberto = false; } assinatura = ""; desfaz = null; }
+    void fecha() { if (aberto) { wm.removeView(caixa); aberto = false; } assinatura = ""; desfaz = null; verBebidas = false; }
 
     private void marca(List<Regras.Item> l) {
         if (l.isEmpty()) return;
@@ -131,25 +131,38 @@ final class Painel {
         if (Servico.agora != null) Servico.agora.redesenha();
     }
 
+    /** Corrige quando o app confunde prato e bebida; ele lembra pelo nome. */
+    private TextView tipo(Regras.Item i, String rotulo) {
+        TextView t = botao(rotulo, v -> { Ajustes.trocaTipo(c, i.nome); if (Servico.agora != null) Servico.agora.redesenha(); });
+        t.setTextSize(14);
+        t.setTextColor(0xFFB9BDC9);
+        t.setMinWidth(dp(92));
+        t.setPadding(dp(6), 0, dp(6), 0);
+        t.setContentDescription(i.nome + ": " + rotulo.toLowerCase());
+        return t;
+    }
+    private LinearLayout.LayoutParams direita() { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2); p.rightMargin = dp(10); return p; }
+
     /** Em cima o que está em atraso, depois o que está perto; dentro de cada cor, do mais antigo para o mais novo. */
     void mostra(String nome, List<Regras.Item> itens, boolean comMesa) {
         LocalDateTime a = Memoria.agora();
-        int ruins = 0, perto = 0;
-        itens.sort(Comparator.comparing((Regras.Item i) -> -Regras.cor(i.minutos(a), Ajustes.limite(c, i))).thenComparing(i -> i.hora));
-        StringBuilder s = new StringBuilder(nome).append(desfaz != null);
+        int lim = Ajustes.limite(c), ruins = 0, perto = 0;
+        List<Regras.Item> bebidas = comMesa ? new ArrayList<>() : Memoria.bebidas(c);
+        itens.sort(Comparator.comparing((Regras.Item i) -> -Regras.cor(i.minutos(a), lim)).thenComparing(i -> i.hora));
+        StringBuilder s = new StringBuilder(nome).append(desfaz != null).append(verBebidas).append(bebidas.size()).append(lim);
         List<String> frases = new ArrayList<>();
         for (Regras.Item i : itens) {
-            int lim = Ajustes.limite(c, i), q = Regras.cor(i.minutos(a), lim);
+            int q = Regras.cor(i.minutos(a), lim);
             if (q == Regras.VERMELHO) ruins++; else if (q == Regras.AMARELO) perto++;
             String f = (comMesa && !i.mesa.isEmpty() ? "Mesa " + i.mesa + ", " : "") + Regras.frase(i, a, lim);
             frases.add(f);
-            s.append('\n').append(f).append(Ajustes.bebida(c, i.nome));
+            s.append('\n').append(f);
         }
         if (aberto && assinatura.contentEquals(s)) return; // nada mudou: não mexe na rolagem
         assinatura = s.toString();
         mostrados = itens;
         titulo.setText(nome);
-        resumo.setText(itens.isEmpty() ? "Nada pendente." : ruins == 0 && perto == 0 ? "Tudo no tempo." : (ruins > 0 ? ruins + " em atraso" : "") + (ruins > 0 && perto > 0 ? ", " : "") + (perto > 0 ? perto + " perto do limite" : ""));
+        resumo.setText(itens.isEmpty() ? "Nenhum prato pendente." : ruins == 0 && perto == 0 ? "Pratos no tempo." : (ruins > 0 ? ruins + " em atraso" : "") + (ruins > 0 && perto > 0 ? ", " : "") + (perto > 0 ? perto + " perto do limite" : ""));
         resumo.setTextColor(ruins > 0 ? CORES[2] : perto > 0 ? CORES[1] : 0xFFB9BDC9);
         todos.setVisibility(itens.size() > 1 ? View.VISIBLE : View.GONE);
         lista.removeAllViews();
@@ -158,16 +171,8 @@ final class Painel {
             LinearLayout l = new LinearLayout(c);
             l.setGravity(Gravity.CENTER_VERTICAL);
             l.setPadding(0, dp(3), 0, dp(3));
-            boolean beb = Ajustes.bebida(c, i.nome); // tocar troca o tipo, e o app lembra
-            TextView tipo = botao(beb ? "Bebida" : "Prato", v -> { Ajustes.trocaTipo(c, i.nome); if (Servico.agora != null) Servico.agora.redesenha(); });
-            tipo.setTextSize(14);
-            tipo.setMinWidth(dp(72));
-            tipo.setPadding(dp(6), 0, dp(6), 0);
-            tipo.setContentDescription(i.nome + " é " + (beb ? "bebida. Trocar para prato" : "prato. Trocar para bebida"));
-            LinearLayout.LayoutParams pt = new LinearLayout.LayoutParams(-2, -2);
-            pt.rightMargin = dp(10);
-            l.addView(tipo, pt);
-            TextView t = texto(18, CORES[Regras.cor(i.minutos(a), Ajustes.limite(c, i))], true);
+            l.addView(tipo(i, "Não contar"), direita());
+            TextView t = texto(18, CORES[Regras.cor(i.minutos(a), lim)], true);
             t.setText(frases.get(k));
             t.setMaxLines(3);
             t.setEllipsize(TextUtils.TruncateAt.END);
@@ -176,6 +181,25 @@ final class Painel {
             b.setContentDescription("Saiu: " + i.nome);
             l.addView(b, margem(dp(10)));
             lista.addView(l);
+        }
+        if (!bebidas.isEmpty()) {
+            String n = bebidas.size() == 1 ? "1 bebida fora da conta" : bebidas.size() + " bebidas fora da conta";
+            TextView b = botao(verBebidas ? "Esconder bebidas" : n + ": ver", v -> { verBebidas = !verBebidas; if (Servico.agora != null) Servico.agora.redesenha(); });
+            b.setTextSize(15);
+            b.setTextColor(0xFFB9BDC9);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+            p.topMargin = dp(6);
+            lista.addView(b, p);
+            if (verBebidas) for (Regras.Item i : bebidas) {
+                LinearLayout l = new LinearLayout(c);
+                l.setGravity(Gravity.CENTER_VERTICAL);
+                l.setPadding(0, dp(3), 0, dp(3));
+                l.addView(tipo(i, "Contar"), direita());
+                TextView t = texto(17, 0xFFB9BDC9, false);
+                t.setText(i.nome + " (lançado " + i.relogio() + ")");
+                l.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+                lista.addView(l);
+            }
         }
         if (desfaz != null) {
             List<Regras.Item> d = desfaz;

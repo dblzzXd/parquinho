@@ -9,7 +9,7 @@ import java.util.TreeSet;
 final class Ajustes {
     static final ZoneId BRASILIA = ZoneId.of("America/Sao_Paulo");
     static final int[] MINUTOS = {10, 15, 20, 25, 30, 40, 50, 60};
-    static final int[] LIMITES = {20, 30, 40, 45, 50, 60, 75, 90}, LIMITES_BEBIDA = {5, 10, 15, 20, 25, 30, 40, 60};
+    static final int[] LIMITES = {20, 30, 40, 45, 50, 60, 75, 90};
     static final int MENOR = 20, MAIOR = 72;
     private Ajustes() {}
 
@@ -18,11 +18,9 @@ final class Ajustes {
     static boolean segundos(Context c) { return de(c).getBoolean("segundos", false); }
     static boolean aberto(Context c) { return de(c).getBoolean("aberto", true); }
     /** Em quantos minutos um item conta como atraso. */
-    static int limitePrato(Context c) { return de(c).getInt("limite", 60); }
-    static int limiteBebida(Context c) { return de(c).getInt("limiteBebida", 10); }
-    static int limite(Context c, Regras.Item i) { return bebida(c, i.nome) ? limiteBebida(c) : limitePrato(c); }
+    static int limite(Context c) { return de(c).getInt("limite", 60); }
 
-    /** Vale a correção da pessoa; sem correção, o que o nome indica. */
+    /** Bebida fica fora do analista, porque sai na hora. Vale a correção da pessoa; sem correção, o que o nome indica. */
     static boolean bebida(Context c, String nome) {
         String s = Regras.simples(nome);
         if (de(c).contains("tipo:" + s)) return de(c).getBoolean("tipo:" + s, false);
