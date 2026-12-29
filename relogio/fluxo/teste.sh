@@ -39,7 +39,6 @@ adb shell input keyevent BACK; sleep 2
 guardado > salao.txt; cat salao.txt
 grep -q "22.*Picanha argentina na chapa p/3" salao.txt; grep -q "22.*Lasanha bolonhesa" salao.txt; echo "OK leu o pedido lançado na mesa 22"
 [ "$(grep -c 'Picanha' salao.txt)" = 1 ]; echo "OK sem repetir o prato"
-if grep -qi agua salao.txt; then echo "ERRO bebida entrou na lista"; exit 1; fi
 if visivel "Analista dos pratos"; then echo "painel apareceu sozinho"; exit 1; fi
 
 # Mesas Abertas: 4 do salão, 1 de viagem

@@ -142,7 +142,7 @@ final class Painel {
     void mostraSalao() {
         List<Memoria.Aviso> mesas = new ArrayList<>();
         for (Memoria.Aviso v : Memoria.avisos(c)) if (v.deMesa) mesas.add(v);
-        monta("Salão", Memoria.movimento(c) + "." + (Leitor.pausaAte > SystemClock.uptimeMillis() ? " Leitura em pausa: o aplicativo de pedidos ficou lento." : ""), Memoria.pratos(c), mesas, new ArrayList<>(), true);
+        monta("Salão", Memoria.movimento(c) + "." + (Leitor.pausaAte > SystemClock.uptimeMillis() ? " Leitura em pausa: o aplicativo de pedidos ficou lento." : ""), Memoria.pratos(c), mesas, Memoria.foraDoSalao(c), true);
     }
 
     private void monta(String nome, String sub, List<Regras.Item> itens, List<Memoria.Aviso> mesas, List<Regras.Item> fora, boolean comMesa) {

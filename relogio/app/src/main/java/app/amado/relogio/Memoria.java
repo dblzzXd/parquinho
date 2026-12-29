@@ -142,6 +142,15 @@ final class Memoria {
     /** Os pratos da mesa que está na tela. */
     static List<Regras.Item> daTela(Context c) { List<Regras.Item> r = new ArrayList<>(); for (Regras.Item i : tela) if (!Ajustes.fora(c, i.nome)) r.add(i); return r; }
     static List<Regras.Item> foraDaConta(Context c) { List<Regras.Item> r = new ArrayList<>(); for (Regras.Item i : tela) if (Ajustes.fora(c, i.nome)) r.add(i); return r; }
+    /** O que foi lançado e não conta como prato: um de cada nome, o mais novo primeiro. */
+    static List<Regras.Item> foraDoSalao(Context c) {
+        carrega(c);
+        Map<String, Regras.Item> r = new LinkedHashMap<>();
+        List<Regras.Item> l = new ArrayList<>(vistos.values());
+        l.sort(Comparator.comparing((Regras.Item i) -> i.hora).reversed());
+        for (Regras.Item i : l) if (Ajustes.fora(c, i.nome)) r.putIfAbsent(Regras.simples(i.nome), i);
+        return new ArrayList<>(r.values());
+    }
     /** Todos os pratos lembrados, do mais atrasado para o que tem mais folga. */
     static List<Regras.Item> pratos(Context c) {
         carrega(c);
