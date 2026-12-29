@@ -61,11 +61,18 @@ final class Memoria {
     static void saiu(Context c, Collection<Regras.Item> l) { carrega(c); for (Regras.Item i : l) sairam.add(i.chave()); guarda(c); }
     static void naoSaiu(Context c, Collection<Regras.Item> l) { for (Regras.Item i : l) sairam.remove(i.chave()); guarda(c); }
 
-    /** Da mesa que está aberta, o que ainda não saiu. */
+    /** As bebidas da mesa aberta: ficam fora da conta, mas dá para vê-las e corrigir um prato tomado por bebida. */
+    static List<Regras.Item> bebidas(Context c) {
+        List<Regras.Item> r = new ArrayList<>();
+        for (Regras.Item i : tela) if (Ajustes.bebida(c, i.nome)) r.add(i);
+        return r;
+    }
+
+    /** Da mesa que está aberta, os pratos que ainda não saíram. */
     static List<Regras.Item> pendentes(Context c) {
         carrega(c);
         List<Regras.Item> r = new ArrayList<>();
-        for (Regras.Item i : tela) if (!sairam.contains(i.chave())) r.add(i);
+        for (Regras.Item i : tela) if (!sairam.contains(i.chave()) && !Ajustes.bebida(c, i.nome)) r.add(i);
         return r;
     }
 
@@ -73,13 +80,13 @@ final class Memoria {
     static List<Regras.Item> lembrados(Context c) {
         carrega(c);
         LocalDateTime a = agora();
+        int lim = Ajustes.limite(c);
         Set<String> naTela = new HashSet<>();
         for (Regras.Item i : tela) naTela.add(i.chave());
         List<Regras.Item> r = new ArrayList<>();
         for (Regras.Item i : vistos.values()) {
             long m = i.minutos(a);
-            int lim = Ajustes.limite(c, i);
-            if (m >= lim && m <= lim + LEMBRA && !naTela.contains(i.chave()) && !sairam.contains(i.chave())) r.add(i);
+            if (m >= lim && m <= lim + LEMBRA && !naTela.contains(i.chave()) && !sairam.contains(i.chave()) && !Ajustes.bebida(c, i.nome)) r.add(i);
         }
         r.sort(Comparator.comparing((Regras.Item i) -> i.hora));
         return r;

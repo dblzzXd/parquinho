@@ -24,8 +24,7 @@ visivel "Analista dos pratos"; echo "OK o painel abre na Detalhada"
 Y=$(adb shell dumpsys window windows | grep -A40 "Analista dos pratos" | grep -oE 'frame=\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | head -1); echo "painel $Y"
 set -- $(echo "$Y" | grep -oE '[0-9]+')
 adb shell input tap $(($3-70)) $(($2+160)); sleep 2; foto 6-saiu
-adb shell input tap $(($1+100)) $(($2+160)); sleep 2; foto 6b-trocou-tipo
-adb shell input tap $(($1+100)) $(($2+160)); sleep 1
+adb shell input tap $((($1+$3)/2)) $(($2+320)); sleep 2; foto 6b-bebidas
 toca voltar; sleep 4; foto 7-fora
 if visivel "Analista dos pratos"; then echo "painel ficou aberto fora da mesa"; exit 1; fi
 echo "OK o painel fecha ao voltar"
