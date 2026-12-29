@@ -9,7 +9,7 @@ import java.util.TreeSet;
 final class Ajustes {
     static final ZoneId BRASILIA = ZoneId.of("America/Sao_Paulo");
     static final int[] MINUTOS = {10, 15, 20, 25, 30, 40, 50, 60};
-    static final int[] LIMITES = {20, 30, 40, 45, 50, 60, 75, 90};
+    static final int[] MOVIMENTOS = {0, 40, 60, 90};
     static final int MENOR = 20, MAIOR = 72;
     private Ajustes() {}
 
@@ -17,16 +17,19 @@ final class Ajustes {
     static boolean ligado(Context c) { return de(c).getBoolean("ligado", true); }
     static boolean segundos(Context c) { return de(c).getBoolean("segundos", false); }
     static boolean aberto(Context c) { return de(c).getBoolean("aberto", true); }
-    /** Em quantos minutos um item conta como atraso. */
-    static int limite(Context c) { return de(c).getInt("limite", 60); }
+    /** 0: o app conta as mesas vagas; 40, 60 ou 90: a pessoa escolheu o tempo de prato. */
+    static int movimento(Context c) { return de(c).getInt("movimento", 0); }
 
-    /** Bebida fica fora do analista, porque sai na hora. Vale a correção da pessoa; sem correção, o que o nome indica. */
-    static boolean bebida(Context c, String nome) {
+    /** Só prato principal conta. Vale a correção da pessoa; sem correção, o que o nome indica. */
+    static boolean fora(Context c, String nome) {
         String s = Regras.simples(nome);
         if (de(c).contains("tipo:" + s)) return de(c).getBoolean("tipo:" + s, false);
-        return Regras.bebida(nome);
+        return !Regras.prato(nome);
     }
-    static void trocaTipo(Context c, String nome) { de(c).edit().putBoolean("tipo:" + Regras.simples(nome), !bebida(c, nome)).apply(); }
+    static void trocaTipo(Context c, String nome) { de(c).edit().putBoolean("tipo:" + Regras.simples(nome), !fora(c, nome)).apply(); }
+
+    /** Primeira vez nesta versão: relógio em cima, no centro, e sem as marcas de minutos. */
+    static void migra(Context c) { if (!de(c).contains("v2")) de(c).edit().putBoolean("v2", true).putFloat("x", .5f).putFloat("y", 0f).putString("marcas", "").putBoolean("aberto", true).apply(); }
 
     /** O aplicativo de pedidos que o analista pode ler; vazio enquanto não houver. */
     static String app(Context c) { return de(c).getString("app", ""); }
@@ -35,7 +38,7 @@ final class Ajustes {
     /** Marcas "30 min atrás", em ordem: servem para comparar com a hora em que o prato foi lançado. */
     static TreeSet<Integer> marcas(Context c) {
         TreeSet<Integer> r = new TreeSet<>();
-        for (String s : de(c).getString("marcas", "30").split(",")) if (!s.isEmpty()) r.add(Integer.parseInt(s));
+        for (String s : de(c).getString("marcas", "").split(",")) if (!s.isEmpty()) r.add(Integer.parseInt(s));
         return r;
     }
 

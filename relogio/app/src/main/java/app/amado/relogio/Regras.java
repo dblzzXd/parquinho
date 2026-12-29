@@ -27,6 +27,7 @@ final class Regras {
     }
     static final class Item {
         final String mesa, nome; final LocalDateTime hora; final boolean saiu;
+        int base; // tempo de prato que valia quando o item apareceu: 40, 60 ou 90
         Item(String m, String n, LocalDateTime h, boolean s) { mesa = m; nome = n; hora = h; saiu = s; }
         String chave() { return mesa + "|" + simples(nome) + "|" + hora; }
         long minutos(LocalDateTime agora) { return Math.max(0, Duration.between(hora, agora).toMinutes()); }
@@ -44,7 +45,7 @@ final class Regras {
     private static final Pattern OUTRA_HORA = Pattern.compile("abert|abriu|previs|fechament|permanenc|atualizad|entrada:|reserva");
     private static final Pattern SAIU = Pattern.compile("(?<!nao )\\b(entregue|servid[oa]|finalizad[oa]|saiu|concluid[oa])\\b");
     private static final Pattern FORA = Pattern.compile("\\b(cancelad[oa]|estornad[oa]|devolvid[oa])\\b");
-    private static final Pattern NAO_E_NOME = Pattern.compile("^(mesas?|comandas?|garcom|garconete|atendente|vendedor|operador|usuario|cliente|total|subtotal|valor|preco|qtde?|quant|quantidade|couvert|rolha|detalhes?|voltar|fechar|hora|horario|lancad[oa]|lancamento|lancar|pedidos?|produtos?|itens|item|descricao|obs|observac\\w+|data|status|situacao|taxa|servico|desconto|enviad[oa]|enviar|imprim\\w*|cancelar|confirmar|conta|pagar|pagamento|pessoas|n|no|cod|codigo|hoje|ontem|aberta|aberto|ocupada|livre|pendente|preparando|em preparo|pronto|pronta|cozinha|bar|copa|entregue|finalizad[oa]|transferir|buscar|menu|as|ha|min|un|und)\\b");
+    private static final Pattern NAO_E_NOME = Pattern.compile("^(mesas?|comandas?|garcom|garconete|atendente|vendedor|operador|usuario|cliente|total|subtotal|valor|preco|qtde?|quant|quantidade|couvert|rolha|diferenca|adicional|adicionais|acrescimo|detalhes?|voltar|fechar|hora|horario|lancad[oa]|lancamento|lancar|pedidos?|produtos?|itens|item|descricao|obs|observac\\w+|data|status|situacao|taxa|servico|desconto|enviad[oa]|enviar|imprim\\w*|cancelar|confirmar|conta|pagar|pagamento|pessoas|n|no|cod|codigo|hoje|ontem|aberta|aberto|ocupada|livre|pendente|preparando|em preparo|pronto|pronta|cozinha|bar|copa|entregue|finalizad[oa]|transferir|buscar|menu|as|ha|min|un|und)\\b");
 
     static String simples(String s) { return Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("\\p{M}+", "").toLowerCase().replaceAll("\\s+", " ").trim(); }
 
@@ -197,11 +198,55 @@ final class Regras {
         return !r.isEmpty();
     }
 
-    /** "CASQUINHA DE SIRI" vira "Casquinha de siri". */
-    static String legivel(String s) { return s.equals(s.toUpperCase()) ? s.charAt(0) + s.substring(1).toLowerCase() : s; }
+    private static final Pattern PESSOAS = Pattern.compile("^p\\s*/\\s*(\\d)\\s+(.+)$", I);
+    /** "P/3 PICANHA ARGENTINA" vira "Picanha argentina p/3". */
+    static String legivel(String s) {
+        Matcher m = PESSOAS.matcher(s);
+        String fim = "";
+        if (m.matches()) { s = m.group(2); fim = " p/" + m.group(1); }
+        return (s.equals(s.toUpperCase()) ? s.charAt(0) + s.substring(1).toLowerCase() : s) + fim;
+    }
 
-    /** O número da mesa num texto que é só isso, como a linha "MESA 7" da lista; null se não for. */
-    static String mesaSozinha(String s) { Matcher m = MESA.matcher(s.trim()); return m.lookingAt() && m.end() == s.trim().length() ? m.group(1) : null; }
+    /* ---------- que tela do iMenu é esta ---------- */
+    enum Qual { SENHA, NUMERO, PRODUTOS, ITENS, ENVIADO, ABERTAS, OUTRA }
+    static Qual qual(List<Pedaco> l) {
+        java.util.Set<String> t = new java.util.HashSet<>();
+        for (Pedaco p : l) { String c = simples(p.texto); if (c.contains("senha")) return Qual.SENHA; t.add(c); } // senha: nada desta tela é usado nem guardado
+        if (t.contains("envio de pedido")) { for (String c : t) if (c.startsWith("sucesso")) return Qual.ENVIADO; return Qual.OUTRA; }
+        if (t.contains("numero da mesa")) return Qual.NUMERO;
+        if (t.contains("itens") && t.contains("enviar")) return Qual.ITENS;
+        if (t.contains("mesas abertas")) return Qual.ABERTAS;
+        if (t.contains("produtos")) return Qual.PRODUTOS;
+        return Qual.OUTRA;
+    }
+
+    /** Os números de mesa que aparecem sozinhos na tela. */
+    static List<String> mesas(List<Pedaco> l) { List<String> r = new ArrayList<>(); for (Pedaco p : l) { String m = mesaSozinha(p.texto); if (m != null && !r.contains(m)) r.add(m); } return r; }
+
+    /** A tela Itens, antes de Enviar: "1,000 AGUA S/GAS", num texto só ou em dois. */
+    static List<String> itensDoPedido(List<Pedaco> l, LocalDateTime agora) {
+        List<String> r = new ArrayList<>();
+        for (Linha u : linhas(l, agora, false)) if (u.nome != null && u.forte) r.add(legivel(u.nome));
+        return r;
+    }
+
+    static boolean temPreco(String s) { return PRECO.matcher(s).find(); }
+
+    /* ---------- salão ---------- */
+    static final int MESAS = 32;
+    private static final String[] PRACAS = {" 14 12 10 6 7 8 4 2 ", " 26 17 20 18 15 16 19 ", " 36 33 32 31 28 27 29 30 22 24 21 ", " 37 47 40 43 42 44 39 "};
+    /** De 1 a 4; 0 se a mesa não está no mapa. */
+    static int praca(String mesa) { for (int i = 0; i < 4; i++) if (PRACAS[i].contains(" " + mesa + " ")) return i + 1; return 0; }
+    /** Viagem e iFood usam de 101 a 299; 100 em diante não é mesa do salão. */
+    static boolean salao(String mesa) { return mesa.isEmpty() || mesa.length() < 3; }
+    static int base(int vagas) { return vagas >= 7 ? 40 : vagas >= 3 ? 60 : 90; }
+    /** Lasanhas e tilápia crocante demoram mais. */
+    static boolean lento(String nome) { String s = simples(nome); return s.contains("lasanha") || s.contains("tilapia croc"); }
+    static int limite(Item i) { return (i.base == 0 ? 60 : i.base) + (lento(i.nome) ? 30 : 0); }
+
+    private static final Pattern SO_MESA = Pattern.compile("^\\s*mesa\\s*(\\d{1,4})\\s*(?:\\(.*\\))?\\s*$", I | Pattern.DOTALL);
+    /** O número da mesa num texto que é só isso, como "MESA 7" ou "MESA 100 ( )"; null se não for. O que vem entre parênteses é ignorado. */
+    static String mesaSozinha(String s) { Matcher m = SO_MESA.matcher(s); return m.matches() ? m.group(1) : null; }
 
     /** Vários quadros lado a lado: o nome é o texto mais perto, acima da hora e na mesma coluna. */
     private static void grade(Tela t, Map<String, Item> r, List<Linha> l, int i, LocalDateTime agora, boolean mapa) {
@@ -238,16 +283,21 @@ final class Regras {
         return !COMIDA.matcher(s).find() && BEBIDA.matcher(s).find();
     }
 
+    private static final Pattern PRINCIPAL = Pattern.compile("\\bp ?/ ?\\d\\b|lasanha|tilapia croc|mariscada|risoto|moqueca|peixada|strogonoff|estrogonofe|parmegiana|fett?uc|espaguete|chiclete|camaraozada|thermidor|trufado|oswaldo|arroz de (frutos|polvo|camarao)|prato kids|\\bkids\\b");
+    /** Prato principal: no iMenu quase todos trazem "P/1", "P/2" ou "P/3". Bebida, entrada, salada, guarnição e sobremesa ficam de fora. */
+    static boolean prato(String nome) { return PRINCIPAL.matcher(simples(nome)).find(); }
+
     /* ---------- como o resultado é dito ---------- */
     static final int VERDE = 0, AMARELO = 1, VERMELHO = 2;
-    static int cor(long min, int limite) { return min >= limite ? VERMELHO : min * 4 >= limite * 3 ? AMARELO : VERDE; }
+    static final int ANTES = 10; // minutos antes do limite em que o prato fica amarelo
+    static int cor(long min, int limite) { return min >= limite ? VERMELHO : min >= limite - ANTES ? AMARELO : VERDE; }
     static String tempo(long m) { return m < 60 ? m + " min" : m / 60 + "h" + String.format("%02d", m % 60); }
     static String limite(int m) { return m == 60 ? "1 hora" : tempo(m); }
     static String frase(Item i, LocalDateTime agora, int lim) {
         long m = i.minutos(agora);
         switch (cor(m, lim)) {
-            case VERMELHO: return i.nome + ": em atraso, " + tempo(m) + " (lançado " + i.relogio() + ")";
-            case AMARELO: return i.nome + ": " + tempo(m) + (lim - m == 1 ? ", falta 1 min para " : ", faltam " + (lim - m) + " min para ") + (lim < 60 ? "os " : "") + limite(lim);
+            case VERMELHO: return i.nome + ": " + tempo(m) + ". Confere se já saiu (lançado " + i.relogio() + ")";
+            case AMARELO: return i.nome + ": " + tempo(m) + (lim - m == 1 ? ", falta 1 min para " : ", faltam " + (lim - m) + " min para ") + limite(lim);
             default: return i.nome + ": " + tempo(m) + " (lançado " + i.relogio() + ")";
         }
     }

@@ -6,8 +6,8 @@ import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.os.SystemClock;
 import android.text.TextUtils;
-import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -18,11 +18,10 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 
-/** A janelinha do analista: uma linha por item, com o botão "Saiu". Fica embaixo e pode ser arrastada pelo título. */
+/** A janelinha do analista: uma linha por prato, com a cor do tempo. Fica embaixo e pode ser arrastada pelo título. */
 final class Painel {
     private static final int[] CORES = {0xFF3DDC84, 0xFFFFD91A, 0xFFFF6B5E};
     private final Context c;
@@ -30,11 +29,9 @@ final class Painel {
     private final WindowManager.LayoutParams lugar;
     private final LinearLayout caixa, lista;
     private final ScrollView rolo;
-    private final TextView titulo, resumo, todos;
-    private boolean aberto, verBebidas;
+    private final TextView titulo, resumo;
+    private boolean aberto, verFora;
     private String assinatura = "";
-    private List<Regras.Item> mostrados = new ArrayList<>();
-    private List<Regras.Item> desfaz;
 
     Painel(Context c) {
         this.c = c;
@@ -57,8 +54,6 @@ final class Painel {
         nomes.addView(titulo);
         nomes.addView(resumo);
         topo.addView(nomes, new LinearLayout.LayoutParams(0, -2, 1));
-        todos = botao("Todos saíram", v -> marca(new ArrayList<>(mostrados)));
-        topo.addView(todos);
         TextView x = botao("✕", v -> { if (Servico.agora != null) Servico.agora.fechouPainel(); fecha(); });
         x.setContentDescription("Fechar");
         topo.addView(x, margem(dp(8)));
@@ -122,16 +117,9 @@ final class Painel {
 
     boolean aberto() { return aberto; }
 
-    void fecha() { if (aberto) { wm.removeView(caixa); aberto = false; } assinatura = ""; desfaz = null; verBebidas = false; }
+    void fecha() { if (aberto) { wm.removeView(caixa); aberto = false; } assinatura = ""; verFora = false; }
 
-    private void marca(List<Regras.Item> l) {
-        if (l.isEmpty()) return;
-        Memoria.saiu(c, l);
-        desfaz = l;
-        if (Servico.agora != null) Servico.agora.redesenha();
-    }
-
-    /** Corrige quando o app confunde prato e bebida; ele lembra pelo nome. */
+    /** Corrige quando o app erra o que é prato; ele lembra pelo nome. */
     private TextView tipo(Regras.Item i, String rotulo) {
         TextView t = botao(rotulo, v -> { Ajustes.trocaTipo(c, i.nome); if (Servico.agora != null) Servico.agora.redesenha(); });
         t.setTextSize(14);
@@ -141,82 +129,83 @@ final class Painel {
         t.setContentDescription(i.nome + ": " + rotulo.toLowerCase());
         return t;
     }
-    private LinearLayout.LayoutParams direita() { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2); p.rightMargin = dp(10); return p; }
 
-    /** Em cima o que está em atraso, depois o que está perto; dentro de cada cor, do mais antigo para o mais novo. */
-    void mostra(String nome, List<Regras.Item> itens, boolean comMesa) {
+    /** A mesa aberta na Detalhada. */
+    void mostraMesa() {
         LocalDateTime a = Memoria.agora();
-        int lim = Ajustes.limite(c), ruins = 0, perto = 0;
-        List<Regras.Item> bebidas = comMesa ? new ArrayList<>() : Memoria.bebidas(c);
-        itens.sort(Comparator.comparing((Regras.Item i) -> -Regras.cor(i.minutos(a), lim)).thenComparing(i -> i.hora));
-        StringBuilder s = new StringBuilder(nome).append(desfaz != null).append(verBebidas).append(bebidas.size()).append(lim);
+        List<Regras.Item> l = Memoria.daTela(c);
+        l.sort(Comparator.comparing((Regras.Item i) -> Regras.limite(i) - i.minutos(a)));
+        monta(Memoria.lugar(Memoria.mesa), "", l, new ArrayList<>(), Memoria.foraDaConta(c), false);
+    }
+
+    /** Tudo o que o tablet sabe do salão. */
+    void mostraSalao() {
+        List<Memoria.Aviso> mesas = new ArrayList<>();
+        for (Memoria.Aviso v : Memoria.avisos(c)) if (v.deMesa) mesas.add(v);
+        monta("Salão", Memoria.movimento(c) + "." + (Leitor.pausaAte > SystemClock.uptimeMillis() ? " Leitura em pausa: o aplicativo de pedidos ficou lento." : ""), Memoria.pratos(c), mesas, new ArrayList<>(), true);
+    }
+
+    private void monta(String nome, String sub, List<Regras.Item> itens, List<Memoria.Aviso> mesas, List<Regras.Item> fora, boolean comMesa) {
+        LocalDateTime a = Memoria.agora();
+        int ruins = 0, perto = 0;
+        StringBuilder s = new StringBuilder(nome).append(sub).append(verFora).append(fora.size());
         List<String> frases = new ArrayList<>();
         for (Regras.Item i : itens) {
-            int q = Regras.cor(i.minutos(a), lim);
+            int lim = Regras.limite(i), q = Regras.cor(i.minutos(a), lim);
             if (q == Regras.VERMELHO) ruins++; else if (q == Regras.AMARELO) perto++;
-            String f = (comMesa && !i.mesa.isEmpty() ? "Mesa " + i.mesa + ", " : "") + Regras.frase(i, a, lim);
+            String f = (comMesa ? "Mesa " + (i.mesa.isEmpty() ? "?" : i.mesa) + ", " + i.nome.substring(0, 1).toLowerCase() + Regras.frase(i, a, lim).substring(1) : Regras.frase(i, a, lim));
             frases.add(f);
             s.append('\n').append(f);
         }
+        for (Memoria.Aviso v : mesas) s.append('\n').append(v.titulo).append(v.texto);
         if (aberto && assinatura.contentEquals(s)) return; // nada mudou: não mexe na rolagem
         assinatura = s.toString();
-        mostrados = itens;
         titulo.setText(nome);
-        resumo.setText(itens.isEmpty() ? "Nenhum prato pendente." : ruins == 0 && perto == 0 ? "Pratos no tempo." : (ruins > 0 ? ruins + " em atraso" : "") + (ruins > 0 && perto > 0 ? ", " : "") + (perto > 0 ? perto + " perto do limite" : ""));
-        resumo.setTextColor(ruins > 0 ? CORES[2] : perto > 0 ? CORES[1] : 0xFFB9BDC9);
-        todos.setVisibility(itens.size() > 1 ? View.VISIBLE : View.GONE);
+        String conta = itens.isEmpty() ? "Nenhum prato na lista." : ruins == 0 && perto == 0 ? "Pratos no tempo." : (ruins > 0 ? ruins + " para conferir" : "") + (ruins > 0 && perto > 0 ? ", " : "") + (perto > 0 ? perto + " perto do limite" : "") + ".";
+        resumo.setText(sub.isEmpty() ? conta : sub + "\n" + conta);
         lista.removeAllViews();
+        for (Memoria.Aviso v : mesas) {
+            LinearLayout l = faixa();
+            TextView t = texto(18, CORES[Regras.VERMELHO], true);
+            t.setText(v.titulo + ": " + v.texto);
+            l.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+            l.addView(botao("Já passei", x -> { Memoria.atendeu(c, v.mesa); if (Servico.agora != null) Servico.agora.redesenha(); }), margem(dp(10)));
+            lista.addView(l);
+        }
         for (int k = 0; k < itens.size(); k++) {
             Regras.Item i = itens.get(k);
-            LinearLayout l = new LinearLayout(c);
-            l.setGravity(Gravity.CENTER_VERTICAL);
-            l.setPadding(0, dp(3), 0, dp(3));
-            l.addView(tipo(i, "Não contar"), direita());
-            TextView t = texto(18, CORES[Regras.cor(i.minutos(a), lim)], true);
+            LinearLayout l = faixa();
+            TextView t = texto(18, CORES[Regras.cor(i.minutos(a), Regras.limite(i))], true);
             t.setText(frases.get(k));
             t.setMaxLines(3);
             t.setEllipsize(TextUtils.TruncateAt.END);
             l.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
-            TextView b = botao("Saiu", v -> marca(Collections.singletonList(i)));
-            b.setContentDescription("Saiu: " + i.nome);
-            l.addView(b, margem(dp(10)));
+            l.addView(tipo(i, "Não contar"), margem(dp(10)));
             lista.addView(l);
         }
-        if (!bebidas.isEmpty()) {
-            String n = bebidas.size() == 1 ? "1 bebida fora da conta" : bebidas.size() + " bebidas fora da conta";
-            TextView b = botao(verBebidas ? "Esconder bebidas" : n + ": ver", v -> { verBebidas = !verBebidas; if (Servico.agora != null) Servico.agora.redesenha(); });
+        if (!fora.isEmpty()) {
+            TextView b = botao(verFora ? "Esconder" : fora.size() + (fora.size() == 1 ? " item fora da conta: ver" : " itens fora da conta: ver"), v -> { verFora = !verFora; if (Servico.agora != null) Servico.agora.redesenha(); });
             b.setTextSize(15);
             b.setTextColor(0xFFB9BDC9);
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
             p.topMargin = dp(6);
             lista.addView(b, p);
-            if (verBebidas) for (Regras.Item i : bebidas) {
-                LinearLayout l = new LinearLayout(c);
-                l.setGravity(Gravity.CENTER_VERTICAL);
-                l.setPadding(0, dp(3), 0, dp(3));
-                l.addView(tipo(i, "Contar"), direita());
+            if (verFora) for (Regras.Item i : fora) {
+                LinearLayout l = faixa();
                 TextView t = texto(17, 0xFFB9BDC9, false);
                 t.setText(i.nome + " (lançado " + i.relogio() + ")");
                 l.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+                l.addView(tipo(i, "Contar"), margem(dp(10)));
                 lista.addView(l);
             }
         }
-        if (desfaz != null) {
-            List<Regras.Item> d = desfaz;
-            TextView b = botao(d.size() == 1 ? "Desfazer: " + d.get(0).nome + " saiu" : "Desfazer: " + d.size() + " itens saíram", v -> {
-                Memoria.naoSaiu(c, d);
-                desfaz = null;
-                if (Servico.agora != null) Servico.agora.redesenha();
-            });
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-            p.topMargin = dp(8);
-            lista.addView(b, p);
-        }
-        DisplayMetrics d = c.getResources().getDisplayMetrics();
-        lugar.width = Math.min(d.widthPixels - dp(16), dp(620));
+        lugar.width = largura();
         if (aberto) wm.updateViewLayout(caixa, lugar);
         else { wm.addView(caixa, lugar); aberto = true; }
     }
 
-    void girou() { if (aberto) { lugar.width = Math.min(c.getResources().getDisplayMetrics().widthPixels - dp(16), dp(620)); wm.updateViewLayout(caixa, lugar); } }
+    private LinearLayout faixa() { LinearLayout l = new LinearLayout(c); l.setGravity(Gravity.CENTER_VERTICAL); l.setPadding(0, dp(4), 0, dp(4)); return l; }
+    private int largura() { return Math.min(c.getResources().getDisplayMetrics().widthPixels - dp(16), dp(620)); }
+
+    void girou() { if (aberto) { lugar.width = largura(); wm.updateViewLayout(caixa, lugar); } }
 }
