@@ -113,6 +113,16 @@ public class Leitor extends AccessibilityService {
 
     private final Runnable le = this::leia;
 
+    /** A pessoa tocou no relógio: lê já, mesmo que o Android não tenha avisado que a tela mudou. */
+    void leiaJa() { if (fundo != null && !app.isEmpty() && SystemClock.uptimeMillis() > pausaAte) { fundo.removeCallbacks(le); fundo.post(le); } }
+
+    /** O que dizer quando a leitura não está funcionando; vazio se está tudo certo. */
+    static String parada(Context c) {
+        return !ligado(c) ? "A leitura da tela está desligada: este tablet não vê os pedidos dele."
+                : agora == null ? "A leitura da tela parou. Em Acessibilidade, desligue e ligue de novo o Analista dos pratos."
+                : pausaAte > SystemClock.uptimeMillis() ? "Leitura em pausa: o aplicativo de pedidos ficou lento." : "";
+    }
+
     /** O pedido foi aceito: a hora de agora vale para todos os itens. */
     private void enviou() {
         if (pedido.isEmpty()) return;
@@ -143,6 +153,7 @@ public class Leitor extends AccessibilityService {
                 qual = q;
                 if (q == Regras.Qual.SENHA) break;
                 bruto = texto(l);
+                Memoria.lidoEm = Memoria.agora();
                 List<String> ms = Regras.mesas(l);
                 if (q == Regras.Qual.ENVIADO) enviou();
                 else if (q == Regras.Qual.NUMERO) { pedido.clear(); mesa = ms.isEmpty() ? "" : ms.get(0); } // começa um pedido novo

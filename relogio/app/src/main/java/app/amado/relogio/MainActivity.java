@@ -14,7 +14,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.InputType;
 import android.util.TypedValue;
@@ -260,7 +259,7 @@ public class MainActivity extends Activity {
         pinta(juntar, junto ? "Separar este tablet" : "Juntar com os outros tablets", !junto);
         boolean le = Leitor.ligado(this);
         String nome = nomeDoApp();
-        analista.setText(!le ? "Falta ligar a leitura da tela. Ela lê só o aplicativo de pedidos." : nome.isEmpty() ? "Falta escolher o aplicativo de pedidos." : !on || !pode ? "Ligue o relógio para o resultado aparecer." : "Pronto. No " + nome + ", é só lançar o pedido normalmente." + (Leitor.pausaAte > SystemClock.uptimeMillis() ? " A leitura está em pausa, porque ele ficou lento." : ""));
+        analista.setText(!le ? "Falta ligar a leitura da tela. Ela lê só o aplicativo de pedidos." : nome.isEmpty() ? "Falta escolher o aplicativo de pedidos." : !on || !pode ? "Ligue o relógio para o resultado aparecer." : !Leitor.parada(this).isEmpty() ? Leitor.parada(this) : "Pronto. No " + nome + ", é só lançar o pedido normalmente." + (Memoria.lidoEm == null ? "" : String.format(" Última leitura às %02d:%02d.", Memoria.lidoEm.getHour(), Memoria.lidoEm.getMinute())));
         pinta(leitura, le ? "Leitura da tela: ligada" : "Ligar a leitura da tela", !le);
         pinta(app, nome.isEmpty() ? "Escolher o aplicativo de pedidos" : "Aplicativo de pedidos: " + nome, nome.isEmpty());
     }

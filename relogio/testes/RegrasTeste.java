@@ -78,6 +78,9 @@ sim("situação do prato", (Regras.situacao(68, 60) + "/" + Regras.situacao(60, 
         sim("lasanha com casa lotada: 2 horas", Regras.limite(la) == 120);
         for (String n : new String[]{"Picanha argentina na chapa p/3", "P/3 PEIXE BRANCO C/CAMARAO E LEGUMES NA CHAPA", "LASANHA BOLONHESA", "TILAPIA CROCANTE", "Chiclete de camarao p/2", "RISOTO DE CAMARAO"}) sim("prato: " + n, Regras.prato(n));
         for (String n : new String[]{"AGUA S/GAS", "PASTEL DE CAMARAO", "CASQUINHA DE SIRI", "CARNE DE SOL C/MACAXEIRA ENT", "CAMARAO ALHO E OLEO", "PUDIM DE LEITE", "SALADA TROPICAL", "ISCA DE PEIXE", "ARROZ BRANCO", "CER ORIGINAL 600ML"}) sim("fora: " + n, !Regras.prato(n));
+        String corta = Regras.legivel("P/3 CAMARAO,LULA,POLVO,LA"), inteiro = Regras.legivel("P/3 CAMARAO,LULA,POLVO,LAGOSTIN,PEIXE NA CHAPA");
+        sim("nome cortado é o mesmo prato", corta.equals("Camarao, lula, polvo, la p/3") && Regras.mesmoPrato(corta, inteiro) && Regras.mesmoPrato(inteiro, corta) && Regras.mesmoPrato("Camarao,lula,polvo,la p/3", inteiro));
+        sim("pratos diferentes não se juntam", !Regras.mesmoPrato("Chiclete de camarao p/2", "Chiclete de camarao p/3") && !Regras.mesmoPrato("Camarao p/2", "Camarao c/legumes p/2") && !Regras.mesmoPrato("Lasanha bolonhesa", "Lasanha de camarao"));
         if (ruins > 0) { System.out.println(ruins + " ruins"); System.exit(1); }
     }
 }

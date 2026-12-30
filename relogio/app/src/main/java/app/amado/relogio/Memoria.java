@@ -25,6 +25,7 @@ final class Memoria {
     static List<Regras.Item> tela = new ArrayList<>();
     static String mesa = "", lido = "", lidoResumo = "";
     static long gasto; // milésimos de segundo da última leitura
+    static volatile LocalDateTime lidoEm; // última vez que a tela do aplicativo de pedidos foi lida
     static final ArrayDeque<String> ultimos = new ArrayDeque<>();
     private static final Map<String, Regras.Item> vistos = new LinkedHashMap<>();
     private static final Map<String, Integer> avisado = new HashMap<>();
@@ -121,12 +122,13 @@ final class Memoria {
     /* ---------- pratos ---------- */
     /** O mesmo prato já anotado: visto no envio, na Detalhada (com a hora do servidor) ou em outro tablet. */
     private static Regras.Item igual(Regras.Item i) {
-        for (Regras.Item x : vistos.values()) if (x.mesa.equals(i.mesa) && Regras.simples(x.nome).equals(Regras.simples(i.nome)) && Math.abs(min(x.hora, i.hora)) <= 3) return x;
+        for (Regras.Item x : vistos.values()) if (x.mesa.equals(i.mesa) && Regras.mesmoPrato(x.nome, i.nome) && Math.abs(min(x.hora, i.hora)) <= 3) return x;
         return null;
     }
 
     private static void anota(Context c, Regras.Item i, boolean novo) {
         Regras.Item velho = igual(i);
+        if (velho != null && velho.nome.length() > i.nome.length()) { Regras.Item x = new Regras.Item(i.mesa, velho.nome, i.hora, i.saiu); x.base = i.base; i = x; } // fica o nome inteiro
         int est = 0;
         if (velho != null) { i.base = velho.base; est = avisado.getOrDefault(velho.chave(), 0); vistos.remove(velho.chave()); avisado.remove(velho.chave()); }
         else { i.base = base(c); if (!novo) est = estagio(i.minutos(agora()) - Regras.limite(i)); } // já estava assim ao abrir a mesa: a pessoa está vendo

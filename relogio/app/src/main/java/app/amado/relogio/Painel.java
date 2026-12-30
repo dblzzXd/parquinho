@@ -5,7 +5,6 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
-import android.os.SystemClock;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -129,7 +128,8 @@ final class Painel {
 
     /** Tudo o que o tablet sabe do salão. */
     void mostraSalao() {
-        monta("Salão", Memoria.movimento(c) + "." + (Rede.junto(c) ? "\n" + Rede.estado(c) : "") + (Leitor.pausaAte > SystemClock.uptimeMillis() ? " Leitura em pausa: o aplicativo de pedidos ficou lento." : ""), Memoria.pratos(c), Memoria.foraDoSalao(c));
+        String parada = Leitor.parada(c);
+        monta("Salão", Memoria.movimento(c) + ".\n" + Rede.estado(c) + (parada.isEmpty() ? "" : "\n" + parada), Memoria.pratos(c), Memoria.foraDoSalao(c));
     }
 
     private void monta(String nome, String sub, List<Regras.Item> itens, List<Regras.Item> fora) {
