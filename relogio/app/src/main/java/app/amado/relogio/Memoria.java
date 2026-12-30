@@ -171,13 +171,13 @@ final class Memoria {
         for (Regras.Item i : l) if (Ajustes.fora(c, i.nome)) r.putIfAbsent(Regras.simples(i.nome), i);
         return new ArrayList<>(r.values());
     }
-    /** Todos os pratos lembrados, do mais atrasado para o que tem mais folga. */
+    /** Todos os pratos lembrados, na ordem da lista. */
     static List<Regras.Item> pratos(Context c) {
         carrega(c);
         LocalDateTime a = agora();
         List<Regras.Item> r = new ArrayList<>();
         for (Regras.Item i : vistos.values()) if (!Ajustes.fora(c, i.nome) && i.minutos(a) <= Regras.limite(i) + SOME) r.add(i);
-        r.sort(Comparator.comparing((Regras.Item i) -> Regras.limite(i) - i.minutos(a)));
+        r.sort(Regras.urgencia(a));
         return r;
     }
 

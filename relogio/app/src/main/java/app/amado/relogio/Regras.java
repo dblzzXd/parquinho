@@ -302,6 +302,11 @@ final class Regras {
     static final int VERDE = 0, AMARELO = 1, VERMELHO = 2;
     static final int ANTES = 10; // minutos antes do limite em que o prato fica amarelo
     static int cor(long min, int limite) { return min >= limite ? VERMELHO : min >= limite - ANTES ? AMARELO : VERDE; }
+    /** A ordem da lista: vermelhos em cima, depois os amarelos, os brancos embaixo; em cada cor, o mais apertado primeiro. */
+    static Comparator<Item> urgencia(LocalDateTime a) {
+        return Comparator.comparingInt((Item i) -> { int q = cor(i.minutos(a), limite(i)); return q == VERMELHO ? 0 : q == AMARELO ? 1 : 2; })
+                .thenComparingLong(i -> limite(i) - i.minutos(a)).thenComparing(i -> i.hora);
+    }
     static String tempo(long m) { return m < 60 ? m + " min" : m / 60 + "h" + String.format("%02d", m % 60); }
     static String limite(int m) { return m == 60 ? "1 hora" : tempo(m); }
     /** O que dizer do prato, em poucas palavras. */

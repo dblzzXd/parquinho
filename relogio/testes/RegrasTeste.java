@@ -76,6 +76,12 @@ sim("situação do prato", (Regras.situacao(68, 60) + "/" + Regras.situacao(60, 
         sim("tempo pelo movimento", Regras.base(28) == 40 && Regras.base(7) == 40 && Regras.base(6) == 60 && Regras.base(3) == 60 && Regras.base(2) == 90 && Regras.base(0) == 90);
         Regras.Item la = new Regras.Item("1", "Lasanha de camarao", AGORA, false); la.base = 90;
         sim("lasanha com casa lotada: 2 horas", Regras.limite(la) == 120);
+        List<Regras.Item> or = new ArrayList<>();
+        for (String[] x : new String[][]{{"1", "Moqueca", "5"}, {"2", "Moqueca", "55"}, {"3", "Lasanha bolonhesa", "75"}, {"4", "Moqueca", "61"}, {"5", "Moqueca", "30"}, {"6", "Moqueca", "80"}, {"7", "Moqueca", "51"}, {"8", "Lasanha bolonhesa", "92"}}) or.add(new Regras.Item(x[0], x[1], AGORA.minusMinutes(Integer.parseInt(x[2])), false));
+        or.sort(Regras.urgencia(AGORA));
+        StringBuilder os = new StringBuilder();
+        for (Regras.Item i : or) os.append(i.mesa);
+        sim("vermelhos em cima, amarelos no meio, brancos embaixo: " + os, os.toString().equals("68427351"));
         for (String n : new String[]{"Picanha argentina na chapa p/3", "P/3 PEIXE BRANCO C/CAMARAO E LEGUMES NA CHAPA", "LASANHA BOLONHESA", "TILAPIA CROCANTE", "Chiclete de camarao p/2", "RISOTO DE CAMARAO"}) sim("prato: " + n, Regras.prato(n));
         for (String n : new String[]{"AGUA S/GAS", "PASTEL DE CAMARAO", "CASQUINHA DE SIRI", "CARNE DE SOL C/MACAXEIRA ENT", "CAMARAO ALHO E OLEO", "PUDIM DE LEITE", "SALADA TROPICAL", "ISCA DE PEIXE", "ARROZ BRANCO", "CER ORIGINAL 600ML"}) sim("fora: " + n, !Regras.prato(n));
         String corta = Regras.legivel("P/3 CAMARAO,LULA,POLVO,LA"), inteiro = Regras.legivel("P/3 CAMARAO,LULA,POLVO,LAGOSTIN,PEIXE NA CHAPA");

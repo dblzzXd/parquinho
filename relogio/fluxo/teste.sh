@@ -112,6 +112,12 @@ adb shell input keyevent BACK; sleep 2; guardado > salao.txt; grep ">10" salao.t
 grep -q ">10.*File a parmegiana p/3" salao.txt; echo "OK leu o pedido lançado pelo mapa de mesas, na mesa 10"
 if grep -q ">10.*Picanha" salao.txt; then echo "ERRO item do pedido abandonado foi para a mesa 10"; exit 1; fi; echo "OK pedido abandonado não passa para outra mesa"
 
+# lista cheia: vermelhos em cima, amarelos, brancos; e sempre abre no começo, mesmo depois de alguém rolar
+python3 $B cheio "$(adb shell date +%s | tr -d '\r')"; for i in $(seq 1 12); do if guardado | grep -q "Paella"; then break; fi; sleep 4; done; guardado | grep -q "Paella"; sleep 22
+abre() { set -- $(quadro "Relogio na tela"); adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)); sleep 2; }
+abre; foto 16-lista-cheia; set -- $(quadro "Analista dos pratos"); adb shell input swipe $((($1+$3)/2)) $(($4-150)) $((($1+$3)/2)) $(($2+350)) 400; sleep 2; foto 16b-rolada
+abre; abre; foto 16c-abriu-de-novo; visivel "Analista dos pratos"; abre
+
 # o app reinicia e a internet cai: o pedido espera e vai depois
 adb shell kill $(adb shell pidof $P | tr -d '\r'); sleep 3; adb shell am start -W -n $P/.MainActivity; sleep 8
 adb shell cmd connectivity airplane-mode enable; sleep 4
