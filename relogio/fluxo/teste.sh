@@ -29,8 +29,11 @@ adb shell am start -W -n $P/.MainActivity; sleep 4; foto 1-ajustes
 visivel "Relogio na tela"; echo "OK relógio na tela"
 adb shell settings put secure enabled_accessibility_services $P/$P.Leitor; adb shell settings put secure accessibility_enabled 1; sleep 3
 adb shell am start -W -n $P/.MainActivity; sleep 2; foto 2-analista-ligado
-adb root; sleep 3; adb wait-for-device; adb shell settings put global auto_time 0
+adb shell settings put global hide_error_dialogs 1 # aviso de sistema lento não pode cobrir a tela
+for i in 1 2 3 4 5; do adb root || true; sleep 4; adb wait-for-device; if [ "$(adb shell id -u | tr -d '\r')" = 0 ]; then break; fi; done
+ adb shell settings put global auto_time 0
 adb shell am start -W -n app.amado.falso/.Tela; sleep 5
+for i in 1 2 3; do if adb logcat -d -s FALSO | grep -q "pedido="; then break; fi; adb shell am start -W -S -n app.amado.falso/.Tela; sleep 8; done
 
 # lançar um pedido, como no vídeo
 for i in 1 2 3; do toca pedido; sleep 3; if adb logcat -d -s FALSO | grep -q "tecla="; then break; fi; done
