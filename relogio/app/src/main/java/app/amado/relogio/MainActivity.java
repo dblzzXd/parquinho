@@ -118,9 +118,10 @@ public class MainActivity extends Activity {
             int qual = i;
             Button x = botao(v -> { Ajustes.de(this).edit().putInt("letra", qual).commit(); desenha(); });
             x.setTypeface(Visual.letra(this, i));
-            x.setTextSize(21);
-            x.setPadding(0, dp(10), 0, dp(10));
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(108), 1);
+            x.setTextSize(19);
+            x.setIncludeFontPadding(false);
+            x.setPadding(0, 0, 0, 0);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(116), 1);
             p.setMargins(dp(4), dp(4), dp(4), dp(4));
             letras.addView(x, p);
         }

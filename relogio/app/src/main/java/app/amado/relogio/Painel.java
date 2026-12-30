@@ -45,6 +45,7 @@ final class Painel {
         LinearLayout nomes = new LinearLayout(c);
         nomes.setOrientation(LinearLayout.VERTICAL);
         titulo = texto(36, Color.WHITE, true);
+        titulo.setIncludeFontPadding(true); // o til de Salão sobe além da letra
         resumo = texto(19, 0xFFD6D6D6, false);
         nomes.addView(titulo);
         nomes.addView(resumo);
