@@ -15,6 +15,7 @@ toca() { # espera a tela de teste dizer onde está o botão
     if [ -n "$A" ]; then adb shell input tap $A; return; fi
     sleep 1
   done
+  foto 99-parou; adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp|mTopFullscreen" || true; adb logcat -d -s FALSO RELOGIO | tail -15; adb logcat -d | grep -E "ANR in|Displayed|FATAL" | tail -10 || true; uptime
   echo "não achei $1 na tela de teste"; exit 1
 }
 if [ -f antiga/relogio.apk ]; then
@@ -41,7 +42,8 @@ toca tecla; toca tecla; toca avancar; sleep 1
 toca digito; toca digito; toca entrar; sleep 2; toca grupo; sleep 1; toca produto; sleep 2
 toca finalizar; toca enviar; sleep 3; foto 3-enviado
 adb shell input keyevent BACK; sleep 2
-guardado > salao.txt; cat salao.txt
+adb logcat -d -s RELOGIO | tail -40
+foto 3b-inicio; guardado > salao.txt || true; cat salao.txt
 grep -q "22.*Picanha argentina na chapa p/3" salao.txt; grep -q "22.*Lasanha bolonhesa" salao.txt; echo "OK leu o pedido lançado na mesa 22"
 [ "$(grep -c 'Picanha' salao.txt)" = 1 ]; echo "OK sem repetir o prato"
 if visivel "Analista dos pratos"; then echo "painel apareceu sozinho"; exit 1; fi
