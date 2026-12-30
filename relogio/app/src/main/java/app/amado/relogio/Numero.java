@@ -67,8 +67,8 @@ final class Numero extends View {
         switch (c) {
             case '0': p.addRoundRect(new RectF(t, t, 72 - t, b), r, r, Path.Direction.CW); return 72;
             case '1': risco(p, 0, t, 26, t, 26, 100); return 26 + t;
-            case '2': arco(p, 36, t + r, r, 185, 408); p.lineTo(t + 3 + W / 4, b); risco(p, 1, b, 70, b); return 71;
-            case '3': q = (100 - W) / 4; x = 64 - t - q; arco(p, x, t + q, q, 205, 450); arco(p, x, b - q, q, 270, 515); risco(p, x - q * .45f, 50, x + 1, 50); return 64;
+            case '2': arco(p, 36, t + r, r, 185, 408); p.lineTo(t + 3 + W / 4, b); risco(p, 1, b, 71, b); return 72;
+            case '3': q = (100 - W) / 4; x = 57 - t - q; arco(p, x, t + q, q, 205, 450); arco(p, x, b - q, q, 270, 515); risco(p, x - q * .45f, 50, x + 1, 50); return 57;
             case '4': risco(p, 44, 0, t + 1, 74 - t * .3f, 76, 74 - t * .3f); risco(p, 56, 42, 56, 100); return 77;
             case '5': q = (70 - W) / 2; x = 70 - t - q; y = b - q; g = Math.toRadians(218);
                 risco(p, 64, t, (float) (x + q * Math.cos(g)), t, (float) (x + q * Math.cos(g)), (float) (y + q * Math.sin(g))); arco(p, x, y, q, 226, 500); return 70;
