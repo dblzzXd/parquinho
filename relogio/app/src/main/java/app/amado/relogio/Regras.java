@@ -293,12 +293,6 @@ final class Regras {
     static int cor(long min, int limite) { return min >= limite ? VERMELHO : min >= limite - ANTES ? AMARELO : VERDE; }
     static String tempo(long m) { return m < 60 ? m + " min" : m / 60 + "h" + String.format("%02d", m % 60); }
     static String limite(int m) { return m == 60 ? "1 hora" : tempo(m); }
-    static String frase(Item i, LocalDateTime agora, int lim) {
-        long m = i.minutos(agora);
-        switch (cor(m, lim)) {
-            case VERMELHO: return i.nome + ": " + tempo(m) + ". Confere se já saiu (lançado " + i.relogio() + ")";
-            case AMARELO: return i.nome + ": " + tempo(m) + (lim - m == 1 ? ", falta 1 min para " : ", faltam " + (lim - m) + " min para ") + limite(lim);
-            default: return i.nome + ": " + tempo(m) + " (lançado " + i.relogio() + ")";
-        }
-    }
+    /** O que dizer do prato, em poucas palavras. */
+    static String situacao(long m, int lim) { return m >= lim ? "Confere se já saiu" : m >= lim - ANTES ? (lim - m == 1 ? "Falta 1 min" : "Faltam " + (lim - m) + " min") : "No tempo"; }
 }

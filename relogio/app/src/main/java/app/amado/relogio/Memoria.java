@@ -144,7 +144,7 @@ final class Memoria {
 
     /* ---------- avisos ---------- */
     static final class Aviso {
-        String chave, mesa, titulo, texto; long passou; int estagio, cor;
+        String chave, mesa, nome, tempo, texto; long passou; int estagio, cor;
     }
     private static int estagio(long passou) { return passou >= DE_NOVO ? 3 : passou >= 0 ? 2 : passou >= -Regras.ANTES ? 1 : 0; }
     static String lugar(String m) { int p = Regras.praca(m); return m.isEmpty() ? "Mesa ?" : "Mesa " + m + (p > 0 ? ", praça " + p : ""); }
@@ -162,8 +162,10 @@ final class Memoria {
             if (v.estagio == 0) continue;
             v.chave = i.chave(); v.mesa = i.mesa;
             v.cor = v.passou >= 0 ? Regras.VERMELHO : Regras.AMARELO;
-            v.titulo = lugar(i.mesa);
-            v.texto = i.nome + ": " + Regras.tempo(m) + (v.passou >= 0 ? ". Confere se já saiu." : ", faltam " + -v.passou + " min para " + Regras.limite(Regras.limite(i)) + ".");
+            v.nome = i.nome;
+            v.tempo = Regras.tempo(m);
+            int p = Regras.praca(i.mesa);
+            v.texto = (p > 0 ? "Praça " + p + ". " : "") + Regras.situacao(m, Regras.limite(i));
             r.add(v);
         }
         r.sort(Comparator.comparing((Aviso v) -> -v.passou));

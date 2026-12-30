@@ -60,10 +60,7 @@ public class RegrasTeste {
         ok("tela sem hora", tela("Mesa 4", "Moqueca|R$ 146,00", "Adicionar"), "4");
         for (String n : new String[]{"CER ORIGINAL 600ML", "TACA DE VINHO SECO", "AGUA S/GAS", "AGUA DE COCO", "REFRI LATA", "SUCO COPO", "CAIPIROSKA SMIRNOFF", "HEINEKEN LN", "Vinho Malbec 750ml", "Café expresso", "Aperol Spritz", "DOSE OLD PARR"}) if (!Regras.bebida(n)) { ruins++; System.out.println("XX  devia ser bebida: " + n); }
         for (String n : new String[]{"CARNE DE SOL C/MACAXEIRA ENT", "CASQUINHA DE SIRI NA MANTEIGA", "FILE AO MOLHO DE VINHO", "CAMARAOZADA AO COCO", "MOUSSE DE CHOCOLATE", "CALDINHO DE PEIXE", "Picanha Argentina"}) if (Regras.bebida(n)) { ruins++; System.out.println("XX  devia ser prato: " + n); }
-        Regras.Item i = new Regras.Item("1", "Moqueca", AGORA.minusMinutes(68), false), s = new Regras.Item("1", "Bobó", AGORA.minusMinutes(52), false), q = new Regras.Item("1", "Picanha", AGORA.minusMinutes(49), false);
-        String fr = Regras.frase(i, AGORA, 60) + " / " + Regras.frase(s, AGORA, 60) + " / " + Regras.frase(q, AGORA, 60);
-        boolean v = fr.equals("Moqueca: 1h08. Confere se já saiu (lançado 18:31) / Bobó: 52 min, faltam 8 min para 1 hora / Picanha: 49 min (lançado 18:50)");
-        System.out.println((v ? "OK  frases" : "XX  " + fr)); if (!v) ruins++;
+sim("situação do prato", (Regras.situacao(68, 60) + "/" + Regras.situacao(60, 60) + "/" + Regras.situacao(59, 60) + "/" + Regras.situacao(52, 60) + "/" + Regras.situacao(49, 60)).equals("Confere se já saiu/Confere se já saiu/Falta 1 min/Faltam 8 min/No tempo"));
         // telas do vídeo de lançamento
         sim("tela do número da mesa", Regras.qual(tela("Número da Mesa", "1|2|3", "<<<|0", "22", "Mesa 22", "VOLTAR|AVANÇAR")) == Regras.Qual.NUMERO && Regras.mesas(tela("Número da Mesa", "22", "Mesa 22")).toString().equals("[22]"));
         sim("tela da senha é ignorada", Regras.qual(tela("Atendente", "1|2|3", "****", "INSIRA A SENHA", "VOLTAR|AVANÇAR")) == Regras.Qual.SENHA && Regras.qual(tela("Config", "User / Senha|a|b")) == Regras.Qual.SENHA);
