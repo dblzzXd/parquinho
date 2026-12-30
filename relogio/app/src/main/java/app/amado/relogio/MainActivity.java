@@ -9,7 +9,6 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -29,15 +28,14 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.TreeSet;
 import java.util.function.IntConsumer;
 
-/** Tela de ajustes: liga e desliga, tamanho, segundos e as marcas de minutos. */
+/** Tela de ajustes: liga e desliga, movimento da casa, tamanho e segundos. */
 public class MainActivity extends Activity {
-    private static final int SOL = 0xFFFFD91A, CINZA = 0xFF2B2D35;
+    private static final int LIGADO = Color.WHITE, APAGADO = Color.BLACK;
     private Button liga, segundos;
     private TextView estado;
-    private GridLayout grade, limites;
+    private GridLayout limites;
     private TextView analista, movimento;
     private Button app, leitura;
 
@@ -47,17 +45,17 @@ public class MainActivity extends Activity {
         TextView t = new TextView(this);
         t.setText(s);
         t.setTextSize(sp);
-        t.setTextColor(forte ? Color.WHITE : 0xFFB9BDC9);
-        if (forte) t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTextColor(Color.WHITE);
+        t.setTypeface(Ajustes.letra(this, forte));
         return t;
     }
 
     private Button botao(View.OnClickListener f) {
         Button b = new Button(this);
         b.setAllCaps(false);
-        b.setTextSize(18);
-        b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setMinHeight(dp(60));
+        b.setTextSize(20);
+        b.setTypeface(Ajustes.letra(this, true));
+        b.setMinHeight(dp(68));
         b.setStateListAnimator(null);
         b.setOnClickListener(f);
         return b;
@@ -66,10 +64,10 @@ public class MainActivity extends Activity {
     private void pinta(Button b, String s, boolean on) {
         b.setText(s);
         GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(12));
-        g.setColor(on ? SOL : CINZA);
+        g.setColor(on ? LIGADO : APAGADO);
+        g.setStroke(dp(2), Color.WHITE);
         b.setBackground(g);
-        b.setTextColor(on ? 0xFF1B1110 : Color.WHITE);
+        b.setTextColor(on ? Color.BLACK : Color.WHITE);
         b.setSelected(on);
     }
 
@@ -85,20 +83,20 @@ public class MainActivity extends Activity {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
         c.setPadding(dp(24), dp(96), dp(24), dp(40)); // em cima fica o relógio
-        c.addView(texto("Relógio na tela", 34, true));
+        c.addView(texto("Relógio na tela", 40, true));
         estado = texto("", 18, false);
         c.addView(estado, linha(dp(8)));
         liga = botao(v -> aperta());
         c.addView(liga, linha(dp(20)));
 
-        c.addView(texto("Analista dos pratos", 26, true), linha(dp(36)));
+        c.addView(texto("Pratos", 32, true), linha(dp(36)));
         analista = texto("", 17, false);
         c.addView(analista, linha(dp(6)));
         leitura = botao(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         c.addView(leitura, linha(dp(12)));
         app = botao(v -> escolheApp());
         c.addView(app, linha(dp(10)));
-        c.addView(texto("Movimento da casa", 18, true), linha(dp(20)));
+        c.addView(texto("Movimento da casa", 24, true), linha(dp(20)));
         movimento = texto("", 16, false);
         c.addView(movimento, linha(dp(2)));
         limites = grade(Ajustes.MOVIMENTOS, m -> { Ajustes.de(this).edit().putInt("movimento", m).commit(); Memoria.refazBase(this); if (Servico.agora != null) Servico.agora.redesenha(); });
@@ -109,7 +107,7 @@ public class MainActivity extends Activity {
         pinta(lido, "Ver o que foi lido", false);
         c.addView(lido, linha(dp(12)));
 
-        c.addView(texto("Tamanho do relógio", 22, true), linha(dp(36)));
+        c.addView(texto("Tamanho do relógio", 24, true), linha(dp(36)));
         SeekBar s = new SeekBar(this);
         s.setMax(Ajustes.MAIOR - Ajustes.MENOR);
         s.setProgress(Ajustes.tamanho(this) - Ajustes.MENOR);
@@ -124,14 +122,6 @@ public class MainActivity extends Activity {
         segundos = botao(v -> { Ajustes.de(this).edit().putBoolean("segundos", !Ajustes.segundos(this)).apply(); desenha(); });
         c.addView(segundos, linha(dp(12)));
 
-        c.addView(texto("Marcas de minutos", 22, true), linha(dp(32)));
-        c.addView(texto("Mostra embaixo do relógio que horas eram há 30 min, por exemplo. Não precisa ligar: os avisos funcionam sem isso.", 17, false), linha(dp(6)));
-        grade = grade(Ajustes.MINUTOS, m -> {
-            TreeSet<Integer> l = Ajustes.marcas(this);
-            if (!l.remove(m)) l.add(m);
-            Ajustes.marcas(this, l);
-        });
-        c.addView(grade, linha(dp(10)));
         c.addView(texto("Arraste o relógio para mudar de lugar. Um toque abre a lista de pratos. Segurar abre esta tela.", 17, false), linha(dp(28)));
 
         LinearLayout meio = new LinearLayout(this); // no tablet deitado, a coluna não estica demais
@@ -215,11 +205,6 @@ public class MainActivity extends Activity {
         estado.setText(!pode ? "Falta uma permissão: aparecer por cima dos outros apps." : on ? "Ligado, no horário de Brasília." : "Desligado.");
         pinta(liga, !pode ? "Dar a permissão" : on ? "Desligar" : "Ligar", !pode || !on);
         pinta(segundos, Ajustes.segundos(this) ? "Segundos: aparecendo" : "Segundos: escondidos", Ajustes.segundos(this));
-        TreeSet<Integer> l = Ajustes.marcas(this);
-        for (int i = 0; i < grade.getChildCount(); i++) {
-            Button x = (Button) grade.getChildAt(i);
-            pinta(x, x.getTag() + " min", l.contains((Integer) x.getTag()));
-        }
         for (int i = 0; i < limites.getChildCount(); i++) { Button x = (Button) limites.getChildAt(i); pinta(x, nomeMovimento((Integer) x.getTag()), (Integer) x.getTag() == Ajustes.movimento(this)); }
         movimento.setText(Memoria.movimento(this) + (Ajustes.movimento(this) == 0 ? ". No automático, ele conta as mesas quando alguém abre Conta no iMenu." : "."));
         boolean le = Leitor.ligado(this);

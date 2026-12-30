@@ -4,6 +4,7 @@ APK para o tablet do salão. Mostra a hora de Brasília por cima dos outros apps
 
 - Sem internet e sem bibliotecas de fora. Código em `app/src/main/java/app/amado/relogio`.
 - `Servico`: o relógio flutuante, em cima, no centro. Cresce por 20 s quando há aviso novo e troca de aviso a cada 3 s. `Painel`: a lista (toque no relógio, ou a Detalhada aberta).
+- Visual escolhido pelo dono: preto e branco, o mais simples possível, letras grandes. Prato no tempo é preto; perto do limite ganha borda grossa; passou do limite, inverte (branco com letra preta). `Numero` desenha os algarismos no jeito da logo do Amado Camarão; o resto é Poppins (licença em `LICENCA-FONTE-POPPINS.txt`).
 - `Leitor`: serviço de acessibilidade. Lê só o aplicativo escolhido, nunca toca nem digita, não usa nem guarda telas que pedem senha. O intervalo entre leituras cresce com a demora, e ele para por 3 min se o iMenu travar. Deixar o iMenu lento é o pior erro possível, segundo o dono.
 - Caminho do pedido: Número da Mesa, Itens e "Envio de Pedido: Sucesso", que marca a hora. A Detalhada também vale.
 - `Regras`: transforma os textos em dados. Java puro; mudou, rode `testes/RegrasTeste.java`.

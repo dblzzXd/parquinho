@@ -15,7 +15,6 @@ import android.content.pm.ServiceInfo;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
-import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Handler;
@@ -23,6 +22,7 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -48,7 +48,9 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
     private WindowManager.LayoutParams lugar;
     private LinearLayout caixa;
     private static final int CRESCE = 20000, CADA = 3000; // a janelinha fica crescida 20 s, trocando de aviso a cada 3 s
-    private TextView hora, marcas, atrasos, avisoTit, avisoTxt;
+    private Numero hora, avisoHora, avisoMesa, avisoTempo;
+    private TextView atrasos, avisoRotulo, avisoNome, avisoTxt;
+    private LinearLayout aviso;
     private List<Memoria.Aviso> fila = new ArrayList<>();
     private int vez;
     private long ate, trocaEm;
@@ -131,13 +133,12 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
 
     private int dp(float v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics())); }
 
-    private TextView texto(int cor) {
+    private TextView texto(float sp, boolean forte) {
         TextView t = new TextView(this);
-        t.setTextColor(cor);
-        t.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        t.setFontFeatureSettings("tnum"); // os números não dançam quando a hora muda
+        t.setTextSize(sp);
+        t.setTextColor(Color.WHITE);
+        t.setTypeface(Ajustes.letra(this, forte));
         t.setIncludeFontPadding(false);
-        t.setGravity(Gravity.CENTER);
         return t;
     }
 
@@ -145,30 +146,43 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
     private void monta() {
         caixa = new LinearLayout(this);
         caixa.setOrientation(LinearLayout.VERTICAL);
-        caixa.setGravity(Gravity.CENTER);
-        GradientDrawable fundo = new GradientDrawable();
-        fundo.setColor(0xF2000000);
-        fundo.setCornerRadius(dp(14));
-        fundo.setStroke(dp(1.5f), 0x66FFFFFF); // aparece também em tela preta
-        caixa.setBackground(fundo);
-        hora = texto(Color.WHITE);
-        marcas = texto(0xFFFFD91A);
-        marcas.setLineSpacing(0, 1.2f);
-        caixa.addView(hora);
-        caixa.addView(marcas);
-        atrasos = texto(0xFFFF6B5E);
-        caixa.addView(atrasos);
-        avisoTit = texto(Color.WHITE);
-        avisoTxt = texto(Color.WHITE);
-        avisoTit.setTextSize(24);
-        avisoTxt.setTextSize(20);
-        avisoTit.setPadding(0, dp(8), 0, 0);
-        avisoTxt.setPadding(0, dp(4), 0, 0);
-        avisoTxt.setLineSpacing(0, 1.15f);
-        avisoTxt.setMaxWidth(dp(380));
-        // largura do próprio texto: no padrão do Android ela segue a caixa, e o aviso pode sair cortado
-        caixa.addView(avisoTit, new LinearLayout.LayoutParams(-2, -2));
-        caixa.addView(avisoTxt, new LinearLayout.LayoutParams(-2, -2));
+        caixa.setGravity(Gravity.CENTER_HORIZONTAL);
+        hora = new Numero(this, Color.WHITE, 0);
+        atrasos = texto(20, true);
+        atrasos.setPadding(0, dp(8), 0, 0);
+        caixa.addView(hora, new LinearLayout.LayoutParams(-2, -2));
+        caixa.addView(atrasos, new LinearLayout.LayoutParams(-2, -2));
+
+        // o aviso: mesa e tempo enormes, o prato e o que fazer
+        aviso = new LinearLayout(this);
+        aviso.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout cima = new LinearLayout(this), meio = new LinearLayout(this);
+        cima.setGravity(Gravity.CENTER_VERTICAL);
+        meio.setGravity(Gravity.BOTTOM);
+        avisoRotulo = texto(26, true);
+        avisoHora = new Numero(this, Color.WHITE, dp(26));
+        avisoMesa = new Numero(this, Color.WHITE, dp(128));
+        avisoTempo = new Numero(this, Color.WHITE, dp(72));
+        cima.addView(avisoRotulo, new LinearLayout.LayoutParams(0, -2, 1));
+        cima.addView(avisoHora, new LinearLayout.LayoutParams(-2, -2));
+        meio.addView(avisoMesa, new LinearLayout.LayoutParams(-2, -2));
+        meio.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        meio.addView(avisoTempo, new LinearLayout.LayoutParams(-2, -2));
+        avisoNome = texto(36, true);
+        avisoNome.setMaxLines(2);
+        avisoNome.setEllipsize(TextUtils.TruncateAt.END);
+        avisoTxt = texto(24, false);
+        aviso.addView(cima);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        p.topMargin = dp(14);
+        p.bottomMargin = dp(18);
+        aviso.addView(meio, p);
+        aviso.addView(avisoNome);
+        avisoTxt.setPadding(0, dp(6), 0, 0);
+        aviso.addView(avisoTxt);
+        aviso.setPadding(dp(10), dp(4), dp(10), dp(6));
+        caixa.addView(aviso, new LinearLayout.LayoutParams(larguraAviso(), -2));
+        aviso.setVisibility(View.GONE);
 
         lugar = new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -183,23 +197,30 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
         wm.addView(caixa, lugar);
     }
 
+    private int larguraAviso() { return Math.min(getResources().getDisplayMetrics().widthPixels - dp(60), dp(560)); }
+
     private void aparencia() {
         int s = Ajustes.tamanho(this);
-        hora.setTextSize(TypedValue.COMPLEX_UNIT_SP, s);
-        marcas.setTextSize(TypedValue.COMPLEX_UNIT_SP, Math.max(14, s * .45f));
-        marcas.setPadding(0, dp(s * .12f), 0, 0);
-        atrasos.setTextSize(TypedValue.COMPLEX_UNIT_SP, Math.max(14, s * .45f));
-        atrasos.setPadding(0, dp(s * .12f), 0, 0);
-        caixa.setPadding(dp(s * .38f), dp(s * .22f), dp(s * .38f), dp(s * .24f));
+        hora.altura(dp(s * 1.15f));
+        hora.fixo(Ajustes.segundos(this));
+        caixa.setPadding(dp(20), dp(14), dp(20), dp(16));
+    }
+
+    /** Preto com letra branca; quando o prato passou do limite, inverte: branco com letra preta. */
+    private void pinta(boolean inverte) {
+        int fundo = inverte ? Color.WHITE : Color.BLACK, letra = inverte ? Color.BLACK : Color.WHITE;
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(fundo);
+        g.setStroke(dp(3), letra);
+        caixa.setBackground(g);
+        for (Numero n : new Numero[]{hora, avisoHora, avisoMesa, avisoTempo}) n.cor(letra);
+        for (TextView t : new TextView[]{atrasos, avisoRotulo, avisoNome, avisoTxt}) t.setTextColor(letra);
     }
 
     private void mostra() {
         ZonedDateTime a = ZonedDateTime.now(Ajustes.BRASILIA);
-        hora.setText(a.format(Ajustes.segundos(this) ? HMS : HM));
-        StringBuilder b = new StringBuilder();
-        if (Ajustes.aberto(this)) for (int m : Ajustes.marcas(this)) b.append(b.length() > 0 ? "\n" : "").append(m).append(" min atrás: ").append(a.minusMinutes(m).format(HM));
-        marcas.setText(b);
-        marcas.setVisibility(b.length() > 0 ? View.VISIBLE : View.GONE);
+        hora.mostra(a.format(Ajustes.segundos(this) ? HMS : HM));
+        avisoHora.mostra(a.format(HM));
         redesenha();
     }
 
@@ -246,12 +267,15 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
         for (Memoria.Aviso v : Memoria.avisos(this)) if (v.cor == Regras.VERMELHO) faltam++;
         atrasos.setText(faltam + (faltam == 1 ? " aviso" : " avisos"));
         atrasos.setVisibility(faltam == 0 || cresce ? View.GONE : View.VISIBLE);
-        avisoTit.setVisibility(cresce ? View.VISIBLE : View.GONE);
-        avisoTxt.setVisibility(cresce ? View.VISIBLE : View.GONE);
+        hora.setVisibility(cresce ? View.GONE : View.VISIBLE);
+        aviso.setVisibility(cresce ? View.VISIBLE : View.GONE);
+        pinta(cresce && fila.get(vez).cor == Regras.VERMELHO);
         if (cresce) {
             Memoria.Aviso v = fila.get(vez);
-            avisoTit.setText(v.titulo + (fila.size() > 1 ? "  (" + (vez + 1) + " de " + fila.size() + ")" : ""));
-            avisoTit.setTextColor(v.cor == Regras.VERMELHO ? 0xFFFF6B5E : 0xFFFFD91A);
+            avisoRotulo.setText(fila.size() > 1 ? "Mesa  (" + (vez + 1) + " de " + fila.size() + ")" : "Mesa");
+            avisoMesa.mostra(v.mesa.isEmpty() ? "?" : v.mesa);
+            avisoTempo.mostra(v.tempo);
+            avisoNome.setText(v.nome);
             avisoTxt.setText(v.texto);
         }
         if (!mesaVista.isEmpty()) { if (!mesaVista.equals(mesaFechada)) painel.mostraMesa(); }
@@ -279,7 +303,7 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
         if (caixa.isAttachedToWindow()) wm.updateViewLayout(caixa, lugar);
     }
 
-    @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); if (caixa != null) { caixa.post(this::coloca); painel.girou(); } }
+    @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); if (caixa != null) { aviso.getLayoutParams().width = larguraAviso(); aviso.requestLayout(); caixa.post(this::coloca); painel.girou(); } }
 
     @Override public void onSharedPreferenceChanged(SharedPreferences p, String k) {
         if (caixa == null || "x".equals(k) || "y".equals(k) || "painelY".equals(k)) return;
