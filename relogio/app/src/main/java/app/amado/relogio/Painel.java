@@ -182,34 +182,41 @@ final class Painel {
         LinearLayout l = faixa(Visual.PAPEL[q], canhoto);
         l.setMinimumHeight(dp(88));
         if (comMesa) {
-            TextView n = texto(20, Visual.PRETO, true);
-            n.setTypeface(Visual.numero(c));
-            n.setGravity(Gravity.CENTER);
-            Visual.cabe(n, i.mesa.isEmpty() ? "?" : i.mesa, dp(84), dp(66));
-            l.addView(n, new LinearLayout.LayoutParams(canhoto - dp(2), -2));
+            Visual.Numero n = new Visual.Numero(c);
+            n.mostra(Visual.numero(c), i.mesa.isEmpty() ? "?" : i.mesa, dp(74), dp(50));
+            LinearLayout lado = new LinearLayout(c);
+            lado.setGravity(Gravity.CENTER);
+            lado.addView(n);
+            l.addView(lado, new LinearLayout.LayoutParams(canhoto - dp(2), -2));
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(4), -1);
             p.topMargin = p.bottomMargin = dp(10);
             l.addView(new Visual.Picote(c), p);
         }
         LinearLayout meio = new LinearLayout(c);
         meio.setOrientation(LinearLayout.VERTICAL);
-        meio.setPadding(dp(14), dp(8), dp(8), dp(8));
+        meio.setPadding(dp(14), dp(10), dp(10), dp(10));
         TextView nome = texto(23, Visual.PRETO, true);
-        nome.setText(i.nome);
+        nome.setText(Visual.junto(i.nome));
         nome.setMaxLines(2);
         nome.setEllipsize(TextUtils.TruncateAt.END);
         meio.addView(nome);
-        TextView t = texto(20, Visual.PRETO, true);
-        t.setTypeface(Visual.numero(c));
-        Visual.cabe(t, Regras.tempo(m), dp(150), dp(40));
-        meio.addView(t);
+        // o nome usa a largura toda; o botão fica ao lado do tempo
+        LinearLayout baixo = new LinearLayout(c);
+        baixo.setGravity(Gravity.BOTTOM);
+        LinearLayout quando = new LinearLayout(c);
+        quando.setOrientation(LinearLayout.VERTICAL);
+        Visual.Numero t = new Visual.Numero(c);
+        t.mostra(Visual.numero(c), Regras.tempo(m), dp(150), dp(28));
+        LinearLayout.LayoutParams p = margem(0);
+        p.topMargin = p.bottomMargin = dp(8);
+        quando.addView(t, p);
         TextView d = texto(19, Visual.PRETO, false);
         d.setText(q == Regras.VERMELHO ? "Confere se já saiu. Lançado " + i.relogio() : q == Regras.AMARELO ? (lim - m == 1 ? "Falta 1 min para " : "Faltam " + (lim - m) + " min para ") + Regras.limite(lim) : "Lançado " + i.relogio());
-        meio.addView(d);
+        quando.addView(d);
+        baixo.addView(quando, new LinearLayout.LayoutParams(0, -2, 1));
+        baixo.addView(tipo(i, "Não contar"), margem(dp(8)));
+        meio.addView(baixo);
         l.addView(meio, new LinearLayout.LayoutParams(0, -2, 1));
-        LinearLayout.LayoutParams b = margem(0);
-        b.rightMargin = dp(10);
-        l.addView(tipo(i, "Não contar"), b);
         return l;
     }
 

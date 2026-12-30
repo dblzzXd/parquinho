@@ -11,7 +11,6 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.util.TypedValue;
 import android.view.View;
-import android.widget.TextView;
 
 /** A cara do app: comanda de papel colorida, número em letra grande de três tipos e o resto em letra de placa. */
 final class Visual {
@@ -30,18 +29,31 @@ final class Visual {
 
     static int dp(Context c, float v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, c.getResources().getDisplayMetrics())); }
 
-    /** A maior letra que cabe na largura, sem passar do teto; as três letras têm larguras bem diferentes. As inclinadas saem um pouco da própria caixa: daí a folga. */
-    static void cabe(TextView t, String s, int largura, float teto) {
-        Paint p = new Paint();
-        p.setTypeface(t.getTypeface());
-        p.setTextSize(100);
-        Rect r = new Rect();
-        p.getTextBounds(s, 0, s.length(), r);
-        float w = Math.max(p.measureText(s), r.right) * 1.08f;
-        float px = Math.min(teto, 100f * largura / w);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_PX, px);
-        t.setPadding(0, 0, Math.round(px * .06f), 0);
-        t.setText(s);
+    /** "Chapa p/3" não pode quebrar de linha no meio do p/3. */
+    static String junto(String nome) { return nome.replaceAll(" p/(\\d)$", "\u00a0p/\u2060$1"); }
+
+    /** Número da mesa ou tempo, na maior letra que cabe. Desenha pelo contorno da letra: as inclinadas saem da própria caixa e um TextView cortaria a ponta. */
+    static final class Numero extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+        private final Rect r = new Rect();
+        private String s = "";
+        Numero(Context c) { super(c); p.setColor(PRETO); }
+        /** alto: a altura dos algarismos quando sobra largura. */
+        void mostra(Typeface f, String texto, int largura, int alto) {
+            s = texto;
+            setContentDescription(texto);
+            p.setTypeface(f);
+            p.setTextSize(100);
+            p.getTextBounds("0", 0, 1, r);
+            float px = 100f * alto / r.height();
+            p.getTextBounds(s, 0, s.length(), r);
+            p.setTextSize(Math.min(px, 100f * largura / r.width()));
+            p.getTextBounds(s, 0, s.length(), r);
+            requestLayout();
+            invalidate();
+        }
+        @Override protected void onMeasure(int w, int h) { setMeasuredDimension(r.width() + 2, r.height() + 2); }
+        @Override protected void onDraw(Canvas c) { c.drawText(s, 1 - r.left, 1 - r.top, p); }
     }
 
     /** Papel com sombra dura; embaixo, os dentes de quem foi rasgado na impressora. O canhoto é onde ficam os dois furos do picote. */

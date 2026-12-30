@@ -46,7 +46,8 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
     private WindowManager.LayoutParams lugar;
     private LinearLayout caixa;
     private static final int CRESCE = 20000, CADA = 3000; // a janelinha fica crescida 20 s, trocando de aviso a cada 3 s
-    private TextView hora, marcas, atrasos, mesaRot, conta, avisoMesa, avisoTempo, avisoNome, avisoRecado;
+    private TextView hora, marcas, atrasos, mesaRot, conta, avisoNome, avisoRecado;
+    private Visual.Numero avisoMesa, avisoTempo;
     private LinearLayout topo, aviso;
     private Visual.Papel papel;
     private boolean crescido;
@@ -169,13 +170,13 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
         aviso.setOrientation(LinearLayout.VERTICAL);
         LinearLayout meio = new LinearLayout(this);
         meio.setGravity(Gravity.CENTER_VERTICAL);
-        avisoMesa = texto(Visual.PRETO);
-        avisoTempo = texto(Visual.PRETO);
+        avisoMesa = new Visual.Numero(this);
+        avisoTempo = new Visual.Numero(this);
         meio.addView(avisoMesa);
         meio.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         meio.addView(avisoTempo);
-        aviso.addView(meio, margem(-1, -2, 2));
-        aviso.addView(new Visual.Picote(this), margem(-1, dp(4), 10));
+        aviso.addView(meio, margem(-1, -2, 14));
+        aviso.addView(new Visual.Picote(this), margem(-1, dp(4), 16));
         avisoNome = texto(Visual.PRETO);
         avisoNome.setGravity(Gravity.START);
         avisoNome.setTextSize(30);
@@ -212,7 +213,7 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
 
     private void aparencia() {
         int s = Ajustes.tamanho(this);
-        for (TextView t : new TextView[]{hora, avisoMesa, avisoTempo}) t.setTypeface(Visual.numero(this));
+        hora.setTypeface(Visual.numero(this));
         for (TextView t : new TextView[]{marcas, atrasos}) {
             t.setTextSize(TypedValue.COMPLEX_UNIT_SP, Math.max(17, s * .5f));
             t.setPadding(0, dp(s * .08f), 0, 0);
@@ -298,9 +299,9 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
             Memoria.Aviso v = fila.get(vez);
             int l = larguraAviso();
             conta.setText(fila.size() > 1 ? (vez + 1) + " de " + fila.size() : "");
-            Visual.cabe(avisoMesa, v.mesa.isEmpty() ? "?" : v.mesa, Math.round(l * .52f), dp(128));
-            Visual.cabe(avisoTempo, v.tempo, Math.round(l * .42f), dp(84));
-            avisoNome.setText(v.nome);
+            avisoMesa.mostra(Visual.numero(this), v.mesa.isEmpty() ? "?" : v.mesa, Math.round(l * .5f), dp(100));
+            avisoTempo.mostra(Visual.numero(this), v.tempo, Math.round(l * .43f), dp(56));
+            avisoNome.setText(Visual.junto(v.nome));
             avisoRecado.setText(v.recado);
         }
         if (!mesaVista.isEmpty()) { if (!mesaVista.equals(mesaFechada)) painel.mostraMesa(); }

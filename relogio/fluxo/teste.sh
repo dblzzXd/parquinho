@@ -77,7 +77,7 @@ adb shell input keyevent SLEEP; sleep 2; adb shell input keyevent WAKEUP; sleep 
 adb shell wm size 1080x2460; adb shell wm density 440; sleep 4
 letra() {
   adb shell am force-stop $P; sleep 1
-  adb shell "cd /data/data/$P/shared_prefs && grep -v 'name=.letra' relogio.xml | sed 's#</map>#<int name=\"letra\" value=\"$1\" /></map>#' > /data/local/tmp/r.xml && cat /data/local/tmp/r.xml > relogio.xml && grep letra relogio.xml"
+  adb shell "cd /data/data/$P/shared_prefs && sed 's#<int name=.letra. value=.[0-9]. />##; s#</map>#<int name=\"letra\" value=\"$1\" /></map>#' relogio.xml > /data/local/tmp/r.xml && cat /data/local/tmp/r.xml > relogio.xml && grep letra relogio.xml"
   adb shell am start -W -n $P/.MainActivity; sleep 4
 }
 letra 1; foto 14-ajustes-pincel; adb shell am start -W -S -n app.amado.falso/.Tela; sleep 3

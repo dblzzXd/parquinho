@@ -15,6 +15,8 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.text.SpannableString;
+import android.text.style.RelativeSizeSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -64,7 +66,7 @@ public class MainActivity extends Activity {
         return b;
     }
 
-    private void pinta(Button b, String s, boolean on) {
+    private void pinta(Button b, CharSequence s, boolean on) {
         b.setText(s);
         GradientDrawable g = new GradientDrawable();
         g.setColor(on ? SOL : CINZA);
@@ -111,13 +113,14 @@ public class MainActivity extends Activity {
 
         c.addView(texto("Letra dos números", 32, true), linha(dp(36)));
         letras = new LinearLayout(this);
+        letras.setBaselineAligned(false);
         for (int i = 0; i < Visual.LETRAS.length; i++) {
             int qual = i;
             Button x = botao(v -> { Ajustes.de(this).edit().putInt("letra", qual).commit(); desenha(); });
             x.setTypeface(Visual.letra(this, i));
-            x.setTextSize(24);
+            x.setTextSize(21);
             x.setPadding(0, dp(10), 0, dp(10));
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(96), 1);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(108), 1);
             p.setMargins(dp(4), dp(4), dp(4), dp(4));
             letras.addView(x, p);
         }
@@ -164,6 +167,8 @@ public class MainActivity extends Activity {
         for (int m : valores) {
             Button x = botao(v -> { f.accept(m); desenha(); });
             x.setTag(m);
+            x.setTextSize(20);
+            x.setPadding(0, 0, 0, 0);
             GridLayout.LayoutParams p = new GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f));
             p.width = 0;
             p.setMargins(dp(4), dp(4), dp(4), dp(4));
@@ -229,7 +234,11 @@ public class MainActivity extends Activity {
         estado.setText(!pode ? "Falta uma permissão: aparecer por cima dos outros apps." : on ? "Ligado, no horário de Brasília." : "Desligado.");
         pinta(liga, !pode ? "Dar a permissão" : on ? "Desligar" : "Ligar", !pode || !on);
         pinta(segundos, Ajustes.segundos(this) ? "Segundos: aparecendo" : "Segundos: escondidos", Ajustes.segundos(this));
-        for (int i = 0; i < letras.getChildCount(); i++) pinta((Button) letras.getChildAt(i), "22\n" + Visual.LETRAS[i], i == Ajustes.letra(this));
+        for (int i = 0; i < letras.getChildCount(); i++) {
+            SpannableString s = new SpannableString("22\n" + Visual.LETRAS[i]);
+            s.setSpan(new RelativeSizeSpan(1.8f), 0, 2, 0);
+            pinta((Button) letras.getChildAt(i), s, i == Ajustes.letra(this));
+        }
         TreeSet<Integer> l = Ajustes.marcas(this);
         for (int i = 0; i < grade.getChildCount(); i++) {
             Button x = (Button) grade.getChildAt(i);
