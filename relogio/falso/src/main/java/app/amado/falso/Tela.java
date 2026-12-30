@@ -23,7 +23,7 @@ import java.time.format.DateTimeFormatter;
 public class Tela extends Activity {
     static final Object[][] ITENS = {{"FULANO", 68, "1,000", "P/3 PICANHA ARGENTINA NA CHAPA", "R$ 228,00"}, {"FULANO", 68, "1,000", "CER ORIGINAL 600ML", "R$ 20,00"}, {"FULANO", 60, "65,000", "DIFERENCA 4", "R$ 65,00"},
             {"BELTRANA", 47, "1,000", "CASQUINHA DE SIRI NA MANTEIGA", "R$ 26,00"}, {"BELTRANA", 12, "1,000", "P/2 PEIXE BRANCO C/CAMARAO", "R$ 158,00"}};
-    boolean detalhada;
+    boolean detalhada, peloMapa;
 
     TextView texto(String s) { TextView t = new TextView(this); t.setText(s); t.setTextSize(17); t.setTextColor(Color.WHITE); t.setPadding(8, 0, 8, 0); return t; }
     LinearLayout coluna(String titulo) {
@@ -56,9 +56,11 @@ public class Tela extends Activity {
     void vai(LinearLayout c, String s, String nome, Runnable f) { Button b = new Button(this); b.setText(s); b.setOnClickListener(v -> v.post(f)); onde(nome, b); c.addView(b); }
 
     void inicio() {
+        peloMapa = false;
         LinearLayout c = coluna("next food");
         vai(c, "PEDIDO", "pedido", this::numero);
         vai(c, "CONTA", "conta", this::mesas);
+        vai(c, "MAPA DE MESAS", "mapa", this::mesas); // no iMenu abre a mesma tela da Conta
         setContentView(c);
     }
 
@@ -96,7 +98,7 @@ public class Tela extends Activity {
     void itens() {
         LinearLayout c = coluna("Itens");
         ListView l = new ListView(this);
-        l.setAdapter(new ArrayAdapter<String>(this, 0, new String[]{"1,000 P/3 PICANHA ARGENTINA NA CHAPA", "2,000 AGUA S/GAS", "1,000 LASANHA BOLONHESA"}) {
+        l.setAdapter(new ArrayAdapter<String>(this, 0, peloMapa ? new String[]{"1,000 P/3 FILE A PARMEGIANA", "65,000 DIFERENCA 4"} : new String[]{"1,000 P/3 PICANHA ARGENTINA NA CHAPA", "2,000 AGUA S/GAS", "1,000 LASANHA BOLONHESA"}) {
             @Override public View getView(int i, View v, ViewGroup g) { return linha(texto(getItem(i)), null, null, texto("R$ 8,00")); }
         });
         c.addView(l, new LinearLayout.LayoutParams(-1, 600));
@@ -113,7 +115,7 @@ public class Tela extends Activity {
         LinearLayout c = coluna("Mesas Abertas");
         ListView l = new ListView(this);
         l.setAdapter(new ArrayAdapter<String>(this, 0, new String[]{"MESA 7 ( )", "MESA 10 ( )", "MESA 16 (CLIENTE INVENTADO)", "MESA 22 ( )", "MESA 101 ( )"}) {
-            @Override public View getView(int i, View v, ViewGroup g) { TextView t = texto(getItem(i)); t.setPadding(8, 30, 8, 30); if (i == 0) onde("mesa", t); return t; }
+            @Override public View getView(int i, View v, ViewGroup g) { TextView t = texto(getItem(i)); t.setPadding(8, 30, 8, 30); if (i == 0) onde("mesa", t); if (i == 1) onde("dez", t); return t; }
         });
         l.setOnItemClickListener((p, v, i, id) -> v.post(this::parcial)); // depois do toque terminar, como quem abre outra janela
         c.addView(l);
@@ -140,6 +142,7 @@ public class Tela extends Activity {
             x.setText(s);
             if (s.equals("VOLTAR")) { x.setOnClickListener(v -> mesas()); onde("voltar", x); }
             if (s.endsWith("ADA")) { x.setOnClickListener(v -> { detalhada = !detalhada; parcial(); }); onde("detalhada", x); }
+            if (s.equals("+")) { x.setOnClickListener(v -> { peloMapa = true; v.post(this::senha); }); onde("mais", x); }
             r.addView(x, new LinearLayout.LayoutParams(0, -2, 1));
         }
         c.addView(r);

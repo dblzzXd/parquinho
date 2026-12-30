@@ -103,6 +103,15 @@ adb shell settings put system user_rotation 0; sleep 3; visivel "Relogio na tela
 adb shell input keyevent SLEEP; sleep 2; adb shell input keyevent WAKEUP; sleep 2; visivel "Relogio na tela"; echo "OK volta com a tela"
 if adb logcat -d | grep -A3 "FATAL EXCEPTION" | grep -q $P; then echo "o app caiu"; adb logcat -d | grep -A25 "FATAL EXCEPTION"; exit 1; fi
 
+# o outro jeito de lançar: Mapa de mesas, a mesa, "+" e a senha. Antes, um pedido abandonado na mesa 22
+adb logcat -c; adb shell am start -W -S -n app.amado.falso/.Tela; sleep 6
+toca pedido; sleep 2; toca tecla; toca tecla; toca avancar; sleep 1; toca digito; toca entrar; sleep 2; toca grupo; sleep 1; toca produto; sleep 2
+adb logcat -c; adb shell am start -W -S -n app.amado.falso/.Tela; sleep 6
+toca mapa; sleep 3; toca dez; sleep 3; toca mais; sleep 2; toca digito; toca digito; toca entrar; sleep 2; toca finalizar; toca enviar; sleep 3; foto 15-pelo-mapa
+adb shell input keyevent BACK; sleep 2; guardado > salao.txt; grep ">10" salao.txt || true
+grep -q ">10.*File a parmegiana p/3" salao.txt; echo "OK leu o pedido lançado pelo mapa de mesas, na mesa 10"
+if grep -q ">10.*Picanha" salao.txt; then echo "ERRO item do pedido abandonado foi para a mesa 10"; exit 1; fi; echo "OK pedido abandonado não passa para outra mesa"
+
 # o app reinicia e a internet cai: o pedido espera e vai depois
 adb shell kill $(adb shell pidof $P | tr -d '\r'); sleep 3; adb shell am start -W -n $P/.MainActivity; sleep 8
 adb shell cmd connectivity airplane-mode enable; sleep 4

@@ -32,6 +32,7 @@ public class Leitor extends AccessibilityService {
     private volatile String app = "";
     private volatile Regras.Qual qual = Regras.Qual.OUTRA;
     private volatile String mesa = "", tocado;
+    private volatile boolean pedindo; // passou pela senha: há um pedido em andamento para esta mesa
     private volatile long proxima, proximaTela, tocouEm;
     private long esperandoDesde;
     private final java.util.Set<String> abertas = new java.util.LinkedHashSet<>(); // só na linha de leitura
@@ -80,9 +81,13 @@ public class Leitor extends AccessibilityService {
                 for (CharSequence t : e.getText()) {
                     if (t == null) continue;
                     String s = t.toString(), m = Regras.mesaSozinha(s);
-                    if (m != null) { mesa = m; tocouEm = SystemClock.uptimeMillis(); }
+                    if (m != null) tocouMesa(m);
                     if (Regras.temPreco(s)) preco = true;
                     if (produto == null) produto = Regras.nome(s, false);
+                }
+                if (qual == Regras.Qual.ABERTAS && SystemClock.uptimeMillis() - tocouEm > 300) { // a linha tocada veio sem texto: procura dentro dela
+                    String m = mesaDentro(e.getSource(), 0);
+                    if (m != null) tocouMesa(m);
                 }
                 if (qual == Regras.Qual.PRODUTOS && preco && produto != null) tocado = Regras.legivel(produto);
                 break;
@@ -111,6 +116,21 @@ public class Leitor extends AccessibilityService {
         fundo.postAtTime(le, Math.max(quando, Math.max(telaNova ? proximaTela : proxima, pausaAte)));
     }
 
+    /** Conta ou Mapa de mesas, a mesa, "+" e a senha: é outro jeito de começar um pedido, sem digitar o número. */
+    private void tocouMesa(String m) {
+        mesa = m;
+        tocouEm = SystemClock.uptimeMillis();
+        pedindo = false;
+        fundo.post(pedido::clear); // itens de um pedido abandonado não passam para esta mesa
+    }
+
+    private static String mesaDentro(AccessibilityNodeInfo n, int fundura) {
+        if (n == null || fundura > 4) return null;
+        String m = n.getText() == null ? null : Regras.mesaSozinha(n.getText().toString());
+        for (int i = 0; m == null && i < Math.min(n.getChildCount(), 6); i++) m = mesaDentro(n.getChild(i), fundura + 1);
+        return m;
+    }
+
     private final Runnable le = this::leia;
 
     /** A pessoa tocou no relógio: lê já, mesmo que o Android não tenha avisado que a tela mudou. */
@@ -129,6 +149,7 @@ public class Leitor extends AccessibilityService {
         List<String> l = new ArrayList<>(pedido);
         String m = mesa;
         pedido.clear();
+        pedindo = false;
         mesa = "";
         tela.post(() -> { Memoria.lancou(this, m, l); if (Servico.agora != null) Servico.agora.redesenha(); });
     }
@@ -151,12 +172,12 @@ public class Leitor extends AccessibilityService {
                 Regras.Qual q = Regras.qual(l);
                 if (q == Regras.Qual.ABERTAS && qual != q) { abertas.clear(); abertasDesde = Memoria.agora(); }
                 qual = q;
-                if (q == Regras.Qual.SENHA) break;
+                if (q == Regras.Qual.SENHA) { pedindo = true; break; }
                 bruto = texto(l);
                 Memoria.lidoEm = Memoria.agora();
                 List<String> ms = Regras.mesas(l);
                 if (q == Regras.Qual.ENVIADO) enviou();
-                else if (q == Regras.Qual.NUMERO) { pedido.clear(); mesa = ms.isEmpty() ? "" : ms.get(0); } // começa um pedido novo
+                else if (q == Regras.Qual.NUMERO) { pedido.clear(); pedindo = false; mesa = ms.isEmpty() ? "" : ms.get(0); } // começa um pedido novo
                 else if (q == Regras.Qual.ITENS) {
                     List<String> i = Regras.itensDoPedido(l, Memoria.agora());
                     if (!i.isEmpty() && conta[1] <= i.size()) { pedido.clear(); pedido.addAll(i); } // lista inteira na tela: ela é a certa
@@ -166,7 +187,7 @@ public class Leitor extends AccessibilityService {
                     List<String> todas = new ArrayList<>(abertas);
                     int total = Math.max(conta[1], todas.size());
                     boolean inteira = conta[1] > 0 && todas.size() >= conta[1];
-                    if (comeco - tocouEm > 2500) mesa = "";
+                    if (!pedindo && comeco - tocouEm > 2500) mesa = "";
                     java.time.LocalDateTime desde = abertasDesde;
                     if (!ms.isEmpty()) tela.post(() -> { Memoria.abriuLista(this, todas, total, inteira, desde); if (Servico.agora != null) Servico.agora.redesenha(); });
                 } else if (q == Regras.Qual.OUTRA) t = Regras.entende(l, Memoria.agora());
