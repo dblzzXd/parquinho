@@ -18,16 +18,39 @@ toca() { # espera a tela de teste dizer onde está o botão
   foto 99-parou; adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp|mTopFullscreen" || true; adb logcat -d -s FALSO RELOGIO | tail -15; adb logcat -d | grep -E "ANR in|Displayed|FATAL" | tail -10 || true; uptime
   echo "não achei $1 na tela de teste"; exit 1
 }
+clica() { # toca no que tem este texto na tela de ajustes, rolando até achar
+  for i in 1 2 3 4 5 6; do
+    adb shell uiautomator dump /sdcard/t.xml > /dev/null 2>&1 || true; adb pull /sdcard/t.xml t.xml > /dev/null 2>&1 || true
+    B=$(python3 -c "import re,sys;m=re.search(r'<node[^>]*'+sys.argv[1]+r'[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',open('t.xml').read());g=m and list(map(int,m.groups()));print((g[0]+g[2])//2,(g[1]+g[3])//2) if g and g[3]-g[1]>40 else None" "$1" || true)
+    if [ -n "$B" ] && [ "$B" != None ]; then adb shell input tap $B; return; fi
+    adb shell input swipe 800 1700 800 1000 300; sleep 1
+  done
+  foto 99-parou; echo "não achei $1 nos ajustes"; exit 1
+}
+naTela() { for i in 1 2 3 4 5 6 7 8; do adb shell uiautomator dump /sdcard/t.xml > /dev/null 2>&1 || true; if adb shell cat /sdcard/t.xml | grep -q "$1"; then return 0; fi; sleep 2; done; foto 99-parou; echo "não apareceu: $1"; return 1; }
+lanca() { # o pedido inteiro, como no vídeo
+  for i in 1 2 3; do toca pedido; sleep 3; if adb logcat -d -s FALSO | grep -q "tecla="; then break; fi; done
+  toca tecla; toca tecla; toca avancar; sleep 1
+  toca digito; toca digito; toca entrar; sleep 2; toca grupo; sleep 1; toca produto; sleep 2
+  toca finalizar; toca enviar; sleep 3
+}
 if [ -f antiga/relogio.apk ]; then
   adb install antiga/relogio.apk
   if adb install -r relogio.apk; then echo "OK instala por cima da versão publicada"; else echo "AVISO: assinatura diferente, precisa desinstalar a antiga"; adb uninstall $P; fi
 fi
-adb install -r relogio.apk; adb install -r falso.apk
+adb install -r relogio.apk; adb install -r relogio-teste.apk; adb install -r falso.apk
 adb shell appops set $P SYSTEM_ALERT_WINDOW allow
 adb shell pm grant $P android.permission.POST_NOTIFICATIONS
 adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1
 adb shell am start -W -n $P/.MainActivity; sleep 4; foto 1-ajustes
 visivel "Relogio na tela"; echo "OK relógio na tela"
+
+# juntar os tablets
+clica 'class="android.widget.EditText"'; sleep 1; adb shell input text errada; adb shell input keyevent BACK; sleep 1
+clica 'text="Juntar com os outros tablets"'; naTela "Senha errada"; echo "OK senha errada não entra"
+clica 'class="android.widget.EditText"'; sleep 1; adb shell input keyevent MOVE_END; for i in 1 2 3 4 5 6 7 8; do adb shell input keyevent DEL; done
+adb shell input text senha-de-teste; adb shell input keyevent BACK; sleep 1
+clica 'text="Juntar com os outros tablets"'; naTela "Junto com os outros tablets"; foto 1b-junto; echo "OK juntou"
 adb shell settings put secure enabled_accessibility_services $P/$P.Leitor; adb shell settings put secure accessibility_enabled 1; sleep 3
 adb shell am start -W -n $P/.MainActivity; sleep 2; foto 2-analista-ligado
 adb shell settings put global hide_error_dialogs 1 # aviso de sistema lento não pode cobrir a tela
@@ -37,10 +60,7 @@ adb shell am start -W -n app.amado.falso/.Tela; sleep 5
 for i in 1 2 3; do if adb logcat -d -s FALSO | grep -q "pedido="; then break; fi; adb shell am start -W -S -n app.amado.falso/.Tela; sleep 8; done
 
 # lançar um pedido, como no vídeo
-for i in 1 2 3; do toca pedido; sleep 3; if adb logcat -d -s FALSO | grep -q "tecla="; then break; fi; done
-toca tecla; toca tecla; toca avancar; sleep 1
-toca digito; toca digito; toca entrar; sleep 2; toca grupo; sleep 1; toca produto; sleep 2
-toca finalizar; toca enviar; sleep 3; foto 3-enviado
+lanca; foto 3-enviado
 adb shell input keyevent BACK; sleep 2
 adb logcat -d -s RELOGIO | tail -40
 foto 3b-inicio; guardado > salao.txt || true; cat salao.txt
@@ -48,8 +68,17 @@ grep -q "22.*Picanha argentina na chapa p/3" salao.txt; grep -q "22.*Lasanha bol
 [ "$(grep -c 'Picanha' salao.txt)" = 1 ]; echo "OK sem repetir o prato"
 if visivel "Analista dos pratos"; then echo "painel apareceu sozinho"; exit 1; fi
 
+# teia: o que foi lançado aqui chega ao banco, e o do outro tablet chega aqui
+sleep 6; B=relogio/fluxo/banco.py
+python3 $B tem "Picanha argentina na chapa p/3"; python3 $B tem "Lasanha bolonhesa"; echo "OK o lançamento foi para os outros tablets"
+python3 $B nao Agua; python3 $B campos; echo "OK só vão mesa, prato e hora"
+python3 $B outro; for i in $(seq 1 12); do if guardado | grep -q "14.*Moqueca"; then break; fi; sleep 4; done
+guardado | grep -q "14.*Moqueca"; echo "OK o pedido do outro tablet apareceu aqui"
+python3 $B regras; echo "OK o banco recusa quem não é da equipe"
+
 # Mesas Abertas: 4 do salão, 1 de viagem
 toca conta; sleep 4; foto 4-mesas
+python3 $B tem abertas; python3 $B nao INVENTADO; guardado | grep -q "14.*Moqueca"; echo "OK a contagem de mesas é dividida, e a lista não tira prato novo de outro tablet"
 if guardado | grep -q INVENTADO; then echo "ERRO guardou nome de cliente"; exit 1; fi
 A0=$(altura); L0=$(largura)
 passa 41; foto 5-sem-aviso; [ "$(altura)" = "$A0" ]; echo "OK mesa parada não avisa nada"
@@ -72,4 +101,15 @@ adb shell input keyevent HOME; sleep 6; foto 13-casa
 if visivel "Analista dos pratos"; then echo "painel ficou aberto na tela inicial"; exit 1; fi
 adb shell settings put system user_rotation 0; sleep 3; visivel "Relogio na tela"; echo "OK continua ao girar"
 adb shell input keyevent SLEEP; sleep 2; adb shell input keyevent WAKEUP; sleep 2; visivel "Relogio na tela"; echo "OK volta com a tela"
+if adb logcat -d | grep -A3 "FATAL EXCEPTION" | grep -q $P; then echo "o app caiu"; adb logcat -d | grep -A25 "FATAL EXCEPTION"; exit 1; fi
+
+# o app reinicia e a internet cai: o pedido espera e vai depois
+adb shell kill $(adb shell pidof $P | tr -d '\r'); sleep 3; adb shell am start -W -n $P/.MainActivity; sleep 8
+adb shell cmd connectivity airplane-mode enable; sleep 4
+H=$(adb shell TZ=UTC+3 date +%H:%M | tr -d '\r'); adb logcat -c
+adb shell am start -W -S -n app.amado.falso/.Tela; sleep 6; lanca; adb shell input keyevent BACK; sleep 3; foto 14-sem-internet
+adb shell cat /data/data/$P/shared_prefs/rede.xml | grep -q Picanha; echo "OK sem internet, o pedido espera na fila"
+adb shell cmd connectivity airplane-mode disable
+for i in $(seq 1 25); do if ! adb shell cat /data/data/$P/shared_prefs/rede.xml | grep -q Picanha; then break; fi; sleep 5; done
+N=$(python3 $B campos | cut -d' ' -f1); [ "$N" -ge 6 ]; echo "OK a fila foi embora quando a internet voltou ($N registros)"
 if adb logcat -d | grep -A3 "FATAL EXCEPTION" | grep -q $P; then echo "o app caiu"; adb logcat -d | grep -A25 "FATAL EXCEPTION"; exit 1; fi

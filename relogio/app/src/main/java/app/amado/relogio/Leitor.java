@@ -35,6 +35,7 @@ public class Leitor extends AccessibilityService {
     private volatile long proxima, proximaTela, tocouEm;
     private long esperandoDesde;
     private final java.util.Set<String> abertas = new java.util.LinkedHashSet<>(); // só na linha de leitura
+    private java.time.LocalDateTime abertasDesde;
     private int lentas;
     private boolean tinhaItens;
     private final List<String> pedido = new ArrayList<>(); // só na linha de leitura
@@ -138,7 +139,7 @@ public class Leitor extends AccessibilityService {
                 junta(r, l, conta, 0);
                 if (l.isEmpty()) continue;
                 Regras.Qual q = Regras.qual(l);
-                if (q == Regras.Qual.ABERTAS && qual != q) abertas.clear();
+                if (q == Regras.Qual.ABERTAS && qual != q) { abertas.clear(); abertasDesde = Memoria.agora(); }
                 qual = q;
                 if (q == Regras.Qual.SENHA) break;
                 bruto = texto(l);
@@ -155,7 +156,8 @@ public class Leitor extends AccessibilityService {
                     int total = Math.max(conta[1], todas.size());
                     boolean inteira = conta[1] > 0 && todas.size() >= conta[1];
                     if (comeco - tocouEm > 2500) mesa = "";
-                    if (!ms.isEmpty()) tela.post(() -> { Memoria.abriuLista(this, todas, total, inteira); if (Servico.agora != null) Servico.agora.redesenha(); });
+                    java.time.LocalDateTime desde = abertasDesde;
+                    if (!ms.isEmpty()) tela.post(() -> { Memoria.abriuLista(this, todas, total, inteira, desde); if (Servico.agora != null) Servico.agora.redesenha(); });
                 } else if (q == Regras.Qual.OUTRA) t = Regras.entende(l, Memoria.agora());
                 break; // só a tela que a pessoa está vendo
             }

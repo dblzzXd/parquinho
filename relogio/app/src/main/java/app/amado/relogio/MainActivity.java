@@ -16,11 +16,13 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.GridLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -37,8 +39,9 @@ public class MainActivity extends Activity {
     private Button liga, segundos;
     private TextView estado;
     private GridLayout limites;
-    private TextView analista, movimento;
-    private Button app, leitura;
+    private TextView analista, movimento, rede;
+    private EditText senha;
+    private Button app, leitura, juntar;
 
     private int dp(int v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics())); }
 
@@ -108,6 +111,26 @@ public class MainActivity extends Activity {
         pinta(lido, "Ver o que foi lido", false);
         c.addView(lido, linha(dp(12)));
 
+        c.addView(texto("Outros tablets", 32, true), linha(dp(36)));
+        rede = texto("", 17, false);
+        c.addView(rede, linha(dp(6)));
+        senha = new EditText(this);
+        senha.setHint("Senha dos tablets");
+        senha.setHintTextColor(0xFFB5B5B5);
+        senha.setTextColor(Color.WHITE);
+        senha.setTextSize(20);
+        senha.setSingleLine(true);
+        senha.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        senha.setTypeface(Ajustes.letra(this, false));
+        senha.setPadding(dp(18), dp(18), dp(18), dp(18));
+        GradientDrawable borda = new GradientDrawable();
+        borda.setColor(Color.BLACK);
+        borda.setStroke(dp(2), Color.WHITE);
+        senha.setBackground(borda);
+        c.addView(senha, linha(dp(12)));
+        juntar = botao(v -> junta());
+        c.addView(juntar, linha(dp(10)));
+
         c.addView(texto("Tamanho do relógio", 24, true), linha(dp(36)));
         SeekBar s = new SeekBar(this);
         s.setMax(Ajustes.MAIOR - Ajustes.MENOR);
@@ -136,6 +159,26 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
     }
+
+    private void junta() {
+        if (Rede.junto(this)) {
+            new AlertDialog.Builder(this).setTitle("Separar este tablet?").setMessage("Ele volta a mostrar só os pedidos que passam por ele.")
+                    .setPositiveButton("Separar", (d, i) -> { Rede.separa(); desenha(); }).setNegativeButton("Cancelar", null).show();
+            return;
+        }
+        String s = senha.getText().toString().trim();
+        if (s.isEmpty()) { rede.setText("Digite a senha dos tablets, a mesma do Em falta."); return; }
+        juntar.setEnabled(false);
+        pinta(juntar, "Juntando…", false);
+        Rede.junta(this, s, erro -> {
+            juntar.setEnabled(true);
+            if (erro.isEmpty()) senha.setText("");
+            desenha();
+            if (!erro.isEmpty()) rede.setText(erro);
+        });
+    }
+
+    @Override protected void onPause() { Rede.aoMudar = null; super.onPause(); }
 
     private GridLayout grade(int[] valores, IntConsumer f) {
         GridLayout g = new GridLayout(this);
@@ -188,6 +231,7 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if (Ajustes.app(this).isEmpty()) for (ResolveInfo r : apps()) if (r.loadLabel(getPackageManager()).toString().trim().equalsIgnoreCase("iMenu")) guardaApp(r.activityInfo.packageName);
+        Rede.aoMudar = this::desenha;
         Servico.liga(this); desenha(); }
 
     private static String nomeMovimento(int m) { return m == 0 ? "Automático" : (m == 40 ? "Tranquilo: " : m == 60 ? "Quase cheio: " : "Lotado: ") + Regras.limite(m); }
@@ -210,9 +254,13 @@ public class MainActivity extends Activity {
         pinta(segundos, Ajustes.segundos(this) ? "Segundos: aparecendo" : "Segundos: escondidos", Ajustes.segundos(this));
         for (int i = 0; i < limites.getChildCount(); i++) { Button x = (Button) limites.getChildAt(i); pinta(x, nomeMovimento((Integer) x.getTag()), (Integer) x.getTag() == Ajustes.movimento(this)); }
         movimento.setText(Memoria.movimento(this) + (Ajustes.movimento(this) == 0 ? ". No automático, ele conta as mesas quando alguém abre Conta no iMenu." : "."));
+        boolean junto = Rede.junto(this);
+        rede.setText(Rede.estado(this) + (junto ? "" : " Digite a senha do Em falta para juntar. Os tablets trocam só mesa, prato e hora."));
+        senha.setVisibility(junto ? View.GONE : View.VISIBLE);
+        pinta(juntar, junto ? "Separar este tablet" : "Juntar com os outros tablets", !junto);
         boolean le = Leitor.ligado(this);
         String nome = nomeDoApp();
-        analista.setText(!le ? "Falta ligar a leitura da tela. Ela lê só o aplicativo de pedidos, e nada sai do tablet." : nome.isEmpty() ? "Falta escolher o aplicativo de pedidos." : !on || !pode ? "Ligue o relógio para o resultado aparecer." : "Pronto. No " + nome + ", é só lançar o pedido normalmente." + (Leitor.pausaAte > SystemClock.uptimeMillis() ? " A leitura está em pausa, porque ele ficou lento." : ""));
+        analista.setText(!le ? "Falta ligar a leitura da tela. Ela lê só o aplicativo de pedidos." : nome.isEmpty() ? "Falta escolher o aplicativo de pedidos." : !on || !pode ? "Ligue o relógio para o resultado aparecer." : "Pronto. No " + nome + ", é só lançar o pedido normalmente." + (Leitor.pausaAte > SystemClock.uptimeMillis() ? " A leitura está em pausa, porque ele ficou lento." : ""));
         pinta(leitura, le ? "Leitura da tela: ligada" : "Ligar a leitura da tela", !le);
         pinta(app, nome.isEmpty() ? "Escolher o aplicativo de pedidos" : "Aplicativo de pedidos: " + nome, nome.isEmpty());
     }

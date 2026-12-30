@@ -24,9 +24,22 @@ jobs:
           mkdir -p ~/chave-relogio
           [ -f ~/chave-relogio/chave.p12 ] || keytool -genkeypair -storetype PKCS12 -keystore ~/chave-relogio/chave.p12 -storepass relogio -alias relogio -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Relogio na tela"
           echo "CHAVE=$HOME/chave-relogio/chave.p12" >> "$GITHUB_ENV"
+      - name: Montar a versão de teste, com banco de mentira
+        env: { BANCO_TESTE: banco-de-teste }
+        run: gradle -p relogio assembleRelease --no-daemon && cp relogio/app/build/outputs/apk/release/app-release.apk relogio-teste.apk
       - run: gradle -p relogio assembleRelease --no-daemon
       - run: cp relogio/falso/build/outputs/apk/release/falso-release.apk falso.apk
       - run: cp relogio/app/build/outputs/apk/release/app-release.apk relogio.apk
+      - name: A versão dos tablets não pode apontar para o banco de mentira
+        run: |
+          unzip -p relogio-teste.apk 'classes*.dex' | grep -aq banco-de-teste
+          if unzip -p relogio.apk 'classes*.dex' | grep -aq banco-de-teste; then echo "versão errada"; exit 1; fi
+      - name: Ligar o banco de mentira
+        run: |
+          npm install -g firebase-tools@13 >/dev/null 2>&1
+          cd relogio/firebase && nohup firebase emulators:start --project demo-relogio --only auth,firestore > /tmp/firebase.log 2>&1 &
+          for i in $(seq 90); do curl -s http://127.0.0.1:8080 >/dev/null && curl -s http://127.0.0.1:9099 >/dev/null && break; sleep 2; done; tail -5 /tmp/firebase.log
+          python3 relogio/fluxo/banco.py conta
       - run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: gh release download --pattern relogio.apk --dir antiga || true

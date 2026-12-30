@@ -2,11 +2,16 @@ plugins { id "com.android.application" }
 android {
     namespace "app.amado.relogio"
     compileSdk 35
+    buildFeatures { buildConfig true }
     defaultConfig {
         applicationId "app.amado.relogio"
         minSdk 26
         targetSdk 34
         versionCode((System.getenv("GITHUB_RUN_NUMBER") ?: "1") as int)
+        // BANCO_TESTE: só no teste automático, aponta para um Firebase de mentira
+        def teste = System.getenv("BANCO_TESTE") ?: ""
+        buildConfigField "String", "BANCO", "\"${teste}\""
+        manifestPlaceholders = [semCadeado: teste ? "true" : "false"]
         versionName "1." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
     }
     // CHAVE: a assinatura que o GitHub guarda, para uma versão instalar por cima da outra
