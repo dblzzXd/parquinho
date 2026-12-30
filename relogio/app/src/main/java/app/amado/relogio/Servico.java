@@ -48,7 +48,7 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
     private WindowManager.LayoutParams lugar;
     private LinearLayout caixa;
     private static final int CRESCE = 20000, CADA = 3000; // a janelinha fica crescida 20 s, trocando de aviso a cada 3 s
-    private TextView hora, marcas, atrasos, avisoTit, avisoTxt, passei;
+    private TextView hora, marcas, atrasos, avisoTit, avisoTxt;
     private List<Memoria.Aviso> fila = new ArrayList<>();
     private int vez;
     private long ate, trocaEm;
@@ -166,28 +166,9 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
         avisoTxt.setPadding(0, dp(4), 0, 0);
         avisoTxt.setLineSpacing(0, 1.15f);
         avisoTxt.setMaxWidth(dp(380));
-        passei = texto(0xFF1B1110);
-        passei.setText("Já passei");
-        passei.setTextSize(18);
-        passei.setMinHeight(dp(48));
-        passei.setPadding(dp(24), 0, dp(24), 0);
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(0xFFFFD91A);
-        g.setCornerRadius(dp(10));
-        passei.setBackground(g);
-        passei.setOnClickListener(v -> {
-            if (vez >= fila.size()) return;
-            Memoria.atendeu(this, fila.get(vez).mesa);
-            fila.remove(vez);
-            if (vez >= fila.size()) vez = 0;
-            redesenha();
-        });
-        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-2, -2);
-        pp.topMargin = dp(10);
-        // largura do próprio texto: no padrão do Android ela seguiria só o botão, e o aviso sairia cortado
+        // largura do próprio texto: no padrão do Android ela segue a caixa, e o aviso pode sair cortado
         caixa.addView(avisoTit, new LinearLayout.LayoutParams(-2, -2));
         caixa.addView(avisoTxt, new LinearLayout.LayoutParams(-2, -2));
-        caixa.addView(passei, pp);
 
         lugar = new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -267,7 +248,6 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
         atrasos.setVisibility(faltam == 0 || cresce ? View.GONE : View.VISIBLE);
         avisoTit.setVisibility(cresce ? View.VISIBLE : View.GONE);
         avisoTxt.setVisibility(cresce ? View.VISIBLE : View.GONE);
-        passei.setVisibility(cresce && fila.get(vez).deMesa ? View.VISIBLE : View.GONE);
         if (cresce) {
             Memoria.Aviso v = fila.get(vez);
             avisoTit.setText(v.titulo + (fila.size() > 1 ? "  (" + (vez + 1) + " de " + fila.size() + ")" : ""));

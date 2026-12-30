@@ -47,12 +47,8 @@ if visivel "Analista dos pratos"; then echo "painel apareceu sozinho"; exit 1; f
 toca conta; sleep 4; foto 4-mesas
 if guardado | grep -q INVENTADO; then echo "ERRO guardou nome de cliente"; exit 1; fi
 A0=$(altura); L0=$(largura)
-passa 31; A1=$(altura); foto 5-mesa-parada
-[ "$A1" -gt $((A0+60)) ]; echo "OK a janelinha cresce: mesa sem atendimento ($A0 para $A1)"
-[ "$(largura)" -gt $((L0+150)) ]; echo "OK o aviso cabe inteiro ($L0 para $(largura))"
-set -- $(quadro "Relogio na tela"); adb shell input tap $((($1+$3)/2)) $(($4-60)); sleep 2; A2=$(altura); foto 6-ja-passei
-[ "$A2" -lt "$A1" ]; echo "OK Já passei fecha o aviso"
-passa 21; foto 7-perto; [ "$(altura)" -gt $((A0+60)) ]; echo "OK avisa 10 min antes"
+passa 41; foto 5-sem-aviso; [ "$(altura)" = "$A0" ]; echo "OK mesa parada não avisa nada"
+passa 11; foto 7-perto; A1=$(altura); [ "$A1" -gt $((A0+60)) ]; echo "OK a janelinha cresce ($A0 para $A1)"; [ "$(largura)" -gt $((L0+150)) ]; echo "OK o aviso cabe inteiro"; echo "OK avisa 10 min antes"
 sleep 21; foto 8-encolheu; [ "$(altura)" -lt "$A1" ]; echo "OK volta a ser pequena depois de 20 s"
 passa 10; foto 9-passou; sleep 3; foto 9b-segundo
 sleep 20; set -- $(quadro "Relogio na tela"); adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)); sleep 2; foto 10-lista

@@ -15,11 +15,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Os pratos lançados, quando cada mesa foi atendida e o movimento da casa. Fica só no tablet. Usar sempre na linha principal. */
+/** Os pratos lançados e o movimento da casa. Fica só no tablet. Usar sempre na linha principal. */
 final class Memoria {
     private Memoria() {}
     static final int SOME = 30;          // minutos depois do limite em que o prato sai da lista: quase sempre já foi entregue
-    static final int PARADA = 30, PARADA_FIM = 90; // mesa sem atendimento: avisa e, bem depois, desiste (já deve ter fechado)
     static final int DE_NOVO = 15;       // segundo e último aviso
     static final int VALE = 60;          // a contagem de mesas abertas vale por uma hora
 
@@ -28,7 +27,6 @@ final class Memoria {
     static long gasto; // milésimos de segundo da última leitura
     static final ArrayDeque<String> ultimos = new ArrayDeque<>();
     private static final Map<String, Regras.Item> vistos = new LinkedHashMap<>();
-    private static final Map<String, LocalDateTime> atendida = new HashMap<>();
     private static final Map<String, Integer> avisado = new HashMap<>();
     private static int abertas = -1;
     private static LocalDateTime abertasEm;
@@ -51,22 +49,15 @@ final class Memoria {
             vistos.put(i.chave(), i);
             avisado.put(i.chave(), Integer.parseInt(p[4]));
         } catch (RuntimeException e) { /* linha estragada */ }
-        for (String s : pasta(c).getStringSet("mesas", new HashSet<>())) try {
-            String[] p = s.split("\t");
-            atendida.put(p[0], LocalDateTime.parse(p[1]));
-            avisado.put("mesa " + p[0], Integer.parseInt(p[2]));
-        } catch (RuntimeException e) { /* linha estragada */ }
     }
 
     private static void guarda(Context c) {
         LocalDateTime a = agora();
         vistos.values().removeIf(i -> i.minutos(a) > Regras.limite(i) + SOME);
-        atendida.values().removeIf(t -> min(t, a) > PARADA_FIM);
-        avisado.keySet().removeIf(k -> !vistos.containsKey(k) && !(k.startsWith("mesa ") && atendida.containsKey(k.substring(5))));
-        Set<String> p = new HashSet<>(), m = new HashSet<>();
+        avisado.keySet().removeIf(k -> !vistos.containsKey(k));
+        Set<String> p = new HashSet<>();
         for (Regras.Item i : vistos.values()) p.add(i.mesa + "\t" + i.nome + "\t" + i.hora + "\t" + i.base + "\t" + avisado.getOrDefault(i.chave(), 0));
-        for (Map.Entry<String, LocalDateTime> e : atendida.entrySet()) m.add(e.getKey() + "\t" + e.getValue() + "\t" + avisado.getOrDefault("mesa " + e.getKey(), 0));
-        pasta(c).edit().putStringSet("pratos", p).putStringSet("mesas", m).apply();
+        pasta(c).edit().putStringSet("pratos", p).remove("mesas").apply();
     }
 
     /* ---------- movimento ---------- */
@@ -92,7 +83,6 @@ final class Memoria {
         abertasEm = agora();
         if (inteira) { // o que não está nela já fechou
             vistos.values().removeIf(i -> !i.mesa.isEmpty() && !nums.contains(i.mesa));
-            atendida.keySet().removeIf(m -> !nums.contains(m));
         }
         guarda(c);
     }
@@ -117,7 +107,7 @@ final class Memoria {
         while (ultimos.size() > 8) ultimos.removeLast();
         if (!Regras.salao(m)) return;
         for (String n : nomes) anota(c, new Regras.Item(m, n, a, false), true);
-        if (!m.isEmpty()) atendeu(c, m); else guarda(c);
+        guarda(c);
     }
 
     /** Leitura da Detalhada. */
@@ -126,18 +116,9 @@ final class Memoria {
         mesa = t.mesa;
         tela = t.itens;
         if (t.itens.isEmpty() || !Regras.salao(t.mesa)) return;
-        LocalDateTime ult = null;
-        for (Regras.Item i : t.itens) { if (!i.saiu) anota(c, i, false); if (ult == null || i.hora.isAfter(ult)) ult = i.hora; }
-        LocalDateTime tinha = atendida.get(t.mesa);
-        if (!t.mesa.isEmpty() && min(ult, agora()) <= PARADA_FIM && (tinha == null || ult.isAfter(tinha))) {
-            atendida.put(t.mesa, ult);
-            avisado.put("mesa " + t.mesa, estMesa(min(ult, agora())));
-        }
+        for (Regras.Item i : t.itens) if (!i.saiu) anota(c, i, false);
         guarda(c);
     }
-
-    /** Lançou algo ou o garçom tocou em Já passei. */
-    static void atendeu(Context c, String m) { carrega(c); atendida.put(m, agora()); avisado.put("mesa " + m, 0); guarda(c); }
 
     /** Os pratos da mesa que está na tela. */
     static List<Regras.Item> daTela(Context c) { List<Regras.Item> r = new ArrayList<>(); for (Regras.Item i : tela) if (!Ajustes.fora(c, i.nome)) r.add(i); return r; }
@@ -163,10 +144,9 @@ final class Memoria {
 
     /* ---------- avisos ---------- */
     static final class Aviso {
-        String chave, mesa, titulo, texto; long passou; int estagio, cor; boolean deMesa;
+        String chave, mesa, titulo, texto; long passou; int estagio, cor;
     }
     private static int estagio(long passou) { return passou >= DE_NOVO ? 3 : passou >= 0 ? 2 : passou >= -Regras.ANTES ? 1 : 0; }
-    private static int estMesa(long m) { return m >= PARADA + DE_NOVO ? 2 : m >= PARADA ? 1 : 0; }
     static String lugar(String m) { int p = Regras.praca(m); return m.isEmpty() ? "Mesa ?" : "Mesa " + m + (p > 0 ? ", praça " + p : ""); }
 
     /** O que merece aviso agora, do mais atrasado para o menos. */
@@ -184,14 +164,6 @@ final class Memoria {
             v.cor = v.passou >= 0 ? Regras.VERMELHO : Regras.AMARELO;
             v.titulo = lugar(i.mesa);
             v.texto = i.nome + ": " + Regras.tempo(m) + (v.passou >= 0 ? ". Confere se já saiu." : ", faltam " + -v.passou + " min para " + Regras.limite(Regras.limite(i)) + ".");
-            r.add(v);
-        }
-        for (Map.Entry<String, LocalDateTime> e : atendida.entrySet()) {
-            long m = min(e.getValue(), a);
-            if (m < PARADA || m > PARADA_FIM) continue;
-            Aviso v = new Aviso();
-            v.deMesa = true; v.chave = "mesa " + e.getKey(); v.mesa = e.getKey(); v.passou = m - PARADA; v.estagio = estMesa(m); v.cor = Regras.VERMELHO;
-            v.titulo = lugar(v.mesa); v.texto = m + " min sem atendimento. Passa lá.";
             r.add(v);
         }
         r.sort(Comparator.comparing((Aviso v) -> -v.passou));
