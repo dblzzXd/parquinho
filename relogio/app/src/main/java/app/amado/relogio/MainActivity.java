@@ -9,7 +9,6 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -34,11 +33,12 @@ import java.util.function.IntConsumer;
 
 /** Tela de ajustes: liga e desliga, tamanho, segundos e as marcas de minutos. */
 public class MainActivity extends Activity {
-    private static final int SOL = 0xFFFFD91A, CINZA = 0xFF2B2D35;
+    private static final int SOL = Visual.SOL, CINZA = 0xFF333333;
     private Button liga, segundos;
     private TextView estado;
     private GridLayout grade, limites;
     private TextView analista, movimento;
+    private LinearLayout letras;
     private Button app, leitura;
 
     private int dp(int v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics())); }
@@ -46,17 +46,18 @@ public class MainActivity extends Activity {
     private TextView texto(String s, int sp, boolean forte) {
         TextView t = new TextView(this);
         t.setText(s);
-        t.setTextSize(sp);
-        t.setTextColor(forte ? Color.WHITE : 0xFFB9BDC9);
-        if (forte) t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTextSize(forte ? sp : sp + 3); // a letra de placa é mais estreita: pode ser maior
+        t.setTextColor(forte ? Color.WHITE : 0xFFD6D6D6);
+        t.setTypeface(forte ? Visual.forte(this) : Visual.corrido(this));
+        t.setIncludeFontPadding(false);
         return t;
     }
 
     private Button botao(View.OnClickListener f) {
         Button b = new Button(this);
         b.setAllCaps(false);
-        b.setTextSize(18);
-        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setTextSize(22);
+        b.setTypeface(Visual.forte(this));
         b.setMinHeight(dp(60));
         b.setStateListAnimator(null);
         b.setOnClickListener(f);
@@ -66,10 +67,9 @@ public class MainActivity extends Activity {
     private void pinta(Button b, String s, boolean on) {
         b.setText(s);
         GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(12));
         g.setColor(on ? SOL : CINZA);
         b.setBackground(g);
-        b.setTextColor(on ? 0xFF1B1110 : Color.WHITE);
+        b.setTextColor(on ? Visual.PRETO : Color.WHITE);
         b.setSelected(on);
     }
 
@@ -84,21 +84,21 @@ public class MainActivity extends Activity {
         Ajustes.migra(this);
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(dp(24), dp(96), dp(24), dp(40)); // em cima fica o relógio
-        c.addView(texto("Relógio na tela", 34, true));
+        c.setPadding(dp(24), dp(120), dp(24), dp(40)); // em cima fica o relógio
+        c.addView(texto("Relógio na tela", 44, true));
         estado = texto("", 18, false);
         c.addView(estado, linha(dp(8)));
         liga = botao(v -> aperta());
         c.addView(liga, linha(dp(20)));
 
-        c.addView(texto("Analista dos pratos", 26, true), linha(dp(36)));
+        c.addView(texto("Analista dos pratos", 32, true), linha(dp(36)));
         analista = texto("", 17, false);
         c.addView(analista, linha(dp(6)));
         leitura = botao(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         c.addView(leitura, linha(dp(12)));
         app = botao(v -> escolheApp());
         c.addView(app, linha(dp(10)));
-        c.addView(texto("Movimento da casa", 18, true), linha(dp(20)));
+        c.addView(texto("Movimento da casa", 24, true), linha(dp(20)));
         movimento = texto("", 16, false);
         c.addView(movimento, linha(dp(2)));
         limites = grade(Ajustes.MOVIMENTOS, m -> { Ajustes.de(this).edit().putInt("movimento", m).commit(); Memoria.refazBase(this); if (Servico.agora != null) Servico.agora.redesenha(); });
@@ -109,7 +109,21 @@ public class MainActivity extends Activity {
         pinta(lido, "Ver o que foi lido", false);
         c.addView(lido, linha(dp(12)));
 
-        c.addView(texto("Tamanho do relógio", 22, true), linha(dp(36)));
+        c.addView(texto("Letra dos números", 32, true), linha(dp(36)));
+        letras = new LinearLayout(this);
+        for (int i = 0; i < Visual.LETRAS.length; i++) {
+            int qual = i;
+            Button x = botao(v -> { Ajustes.de(this).edit().putInt("letra", qual).commit(); desenha(); });
+            x.setTypeface(Visual.letra(this, i));
+            x.setTextSize(24);
+            x.setPadding(0, dp(10), 0, dp(10));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(96), 1);
+            p.setMargins(dp(4), dp(4), dp(4), dp(4));
+            letras.addView(x, p);
+        }
+        c.addView(letras, linha(dp(8)));
+
+        c.addView(texto("Tamanho do relógio", 32, true), linha(dp(36)));
         SeekBar s = new SeekBar(this);
         s.setMax(Ajustes.MAIOR - Ajustes.MENOR);
         s.setProgress(Ajustes.tamanho(this) - Ajustes.MENOR);
@@ -124,7 +138,7 @@ public class MainActivity extends Activity {
         segundos = botao(v -> { Ajustes.de(this).edit().putBoolean("segundos", !Ajustes.segundos(this)).apply(); desenha(); });
         c.addView(segundos, linha(dp(12)));
 
-        c.addView(texto("Marcas de minutos", 22, true), linha(dp(32)));
+        c.addView(texto("Marcas de minutos", 32, true), linha(dp(32)));
         c.addView(texto("Mostra embaixo do relógio que horas eram há 30 min, por exemplo. Não precisa ligar: os avisos funcionam sem isso.", 17, false), linha(dp(6)));
         grade = grade(Ajustes.MINUTOS, m -> {
             TreeSet<Integer> l = Ajustes.marcas(this);
@@ -215,6 +229,7 @@ public class MainActivity extends Activity {
         estado.setText(!pode ? "Falta uma permissão: aparecer por cima dos outros apps." : on ? "Ligado, no horário de Brasília." : "Desligado.");
         pinta(liga, !pode ? "Dar a permissão" : on ? "Desligar" : "Ligar", !pode || !on);
         pinta(segundos, Ajustes.segundos(this) ? "Segundos: aparecendo" : "Segundos: escondidos", Ajustes.segundos(this));
+        for (int i = 0; i < letras.getChildCount(); i++) pinta((Button) letras.getChildAt(i), "22\n" + Visual.LETRAS[i], i == Ajustes.letra(this));
         TreeSet<Integer> l = Ajustes.marcas(this);
         for (int i = 0; i < grade.getChildCount(); i++) {
             Button x = (Button) grade.getChildAt(i);

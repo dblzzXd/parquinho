@@ -12,3 +12,4 @@ APK para o tablet do salão. Mostra a hora de Brasília por cima dos outros apps
 - Nome de cliente nunca é guardado.
 - `falso/`: imita o iMenu para o teste no Android simulado (`fluxo/teste.sh`). Não é publicado. Só nomes inventados.
 - `.github/workflows/relogio.yml` monta, testa e, na `main`, publica em Releases. A assinatura fica guardada no cache do GitHub; se ele for apagado (7 dias sem uso), é preciso desinstalar a versão antiga antes.
+- `Visual`: a cara do app. Comanda de papel que muda de cor (branca no tempo, amarela perto do limite, vermelha para conferir), com texto sempre preto. Número da mesa, tempo e hora usam a letra escolhida nos ajustes (Gibi, Pincel ou Letreiro: Bangers, Knewave e Bungee); o resto usa Londrina Solid. Todas são livres; as licenças estão em `letras/`. O dono achou a letra comum do Android sem graça.

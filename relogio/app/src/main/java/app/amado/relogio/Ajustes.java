@@ -33,6 +33,8 @@ final class Ajustes {
 
     /** O aplicativo de pedidos que o analista pode ler; vazio enquanto não houver. */
     static String app(Context c) { return de(c).getString("app", ""); }
+    /** Qual das Visual.LETRAS desenha os números. */
+    static int letra(Context c) { return Math.max(0, Math.min(Visual.LETRAS.length - 1, de(c).getInt("letra", 0))); }
     static int tamanho(Context c) { return de(c).getInt("tamanho", 38); }
 
     /** Marcas "30 min atrás", em ordem: servem para comparar com a hora em que o prato foi lançado. */
