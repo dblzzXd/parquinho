@@ -20,7 +20,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
-/** A janelinha do analista: uma linha por prato. Preta no tempo, com borda quando está perto, branca quando passou do limite. Fica embaixo e pode ser arrastada pelo título. */
+/** A janelinha do analista: uma linha por prato. Branca no tempo, amarela perto do limite, vermelha quando passou. Fica embaixo e pode ser arrastada pelo título. */
 final class Painel {
     private final Context c;
     private final WindowManager wm;
@@ -164,15 +164,12 @@ final class Painel {
     /** Mesa, prato e tempo. Tocar na linha mostra o botão para o app parar de contar aquele prato; ele lembra pelo nome. */
     private View linha(Regras.Item i, LocalDateTime a) {
         long m = i.minutos(a);
-        int lim = Regras.limite(i), q = Regras.cor(m, lim), fundo = q == Regras.VERMELHO ? Color.WHITE : Color.BLACK, letra = q == Regras.VERMELHO ? Color.BLACK : Color.WHITE;
+        int lim = Regras.limite(i), q = Regras.cor(m, lim), fundo = Ajustes.FUNDO[q], letra = Ajustes.LETRA[q];
         LinearLayout l = new LinearLayout(c);
         l.setGravity(Gravity.CENTER_VERTICAL);
         l.setMinimumHeight(dp(92));
         l.setPadding(dp(16), dp(10), dp(16), dp(10));
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(fundo);
-        g.setStroke(q == Regras.VERDE ? dp(1) : dp(4), q == Regras.VERDE ? 0xFF6E6E6E : Color.WHITE);
-        l.setBackground(g);
+        l.setBackgroundColor(fundo);
 
         LinearLayout mesa = new LinearLayout(c); // todas com a mesma largura, para os nomes ficarem alinhados
         mesa.setGravity(Gravity.CENTER_VERTICAL);

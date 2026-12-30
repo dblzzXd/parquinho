@@ -10,6 +10,8 @@ final class Ajustes {
     static final ZoneId BRASILIA = ZoneId.of("America/Sao_Paulo");
     static final int[] MOVIMENTOS = {0, 40, 60, 90};
     static final int MENOR = 20, MAIOR = 72;
+    /** Cores do prato, na ordem de Regras: no tempo, perto do limite, atrasado. */
+    static final int[] FUNDO = {0xFFFFFFFF, 0xFFFFD400, 0xFFD91E18}, LETRA = {0xFF000000, 0xFF000000, 0xFFFFFFFF};
     private Ajustes() {}
 
     static SharedPreferences de(Context c) { return c.getSharedPreferences("relogio", Context.MODE_PRIVATE); }
