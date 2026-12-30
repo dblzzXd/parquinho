@@ -287,6 +287,7 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
 
     /** Toque no relógio: abre ou fecha a lista. */
     private void tocou() {
+        if (Leitor.agora != null) Leitor.agora.leiaJa();
         ate = 0;
         if (painel.aberto()) { mesaFechada = mesaVista; painel.fecha(); }
         else if (!mesaVista.isEmpty()) mesaFechada = "";

@@ -204,7 +204,18 @@ final class Regras {
         Matcher m = PESSOAS.matcher(s);
         String fim = "";
         if (m.matches()) { s = m.group(2); fim = " p/" + m.group(1); }
+        s = s.replaceAll(",(?=\\p{L})", ", "); // "CAMARAO,LULA,POLVO" não quebra no meio da palavra
         return (s.equals(s.toUpperCase()) ? s.charAt(0) + s.substring(1).toLowerCase() : s) + fim;
+    }
+
+    private static final Pattern FIM = Pattern.compile("^(.*?)( p/\\d)?$");
+    /** A tela Itens corta o nome em 25 letras ("P/3 CAMARAO,LULA,POLVO,LA") e a Detalhada mostra inteiro: é o mesmo prato se um começa com o outro. */
+    static boolean mesmoPrato(String a, String b) {
+        Matcher x = FIM.matcher(simples(a)), y = FIM.matcher(simples(b));
+        if (!x.matches() || !y.matches()) return false;
+        if (!String.valueOf(x.group(2)).equals(String.valueOf(y.group(2)))) return false;
+        String p = x.group(1).replaceAll("[ …]", ""), q = y.group(1).replaceAll("[ …]", "");
+        return p.equals(q) || Math.min(p.length(), q.length()) >= 16 && (p.startsWith(q) || q.startsWith(p));
     }
 
     /* ---------- que tela do iMenu é esta ---------- */
