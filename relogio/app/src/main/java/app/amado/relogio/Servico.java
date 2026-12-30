@@ -149,6 +149,7 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
         caixa.setGravity(Gravity.CENTER_HORIZONTAL);
         hora = new Numero(this, Color.WHITE, 0);
         atrasos = texto(20, true);
+        atrasos.setTextColor(0xFFFF6257);
         atrasos.setPadding(0, dp(8), 0, 0);
         caixa.addView(hora, new LinearLayout.LayoutParams(-2, -2));
         caixa.addView(atrasos, new LinearLayout.LayoutParams(-2, -2));
@@ -206,15 +207,15 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
         caixa.setPadding(dp(20), dp(14), dp(20), dp(16));
     }
 
-    /** Preto com letra branca; quando o prato passou do limite, inverte: branco com letra preta. */
-    private void pinta(boolean inverte) {
-        int fundo = inverte ? Color.WHITE : Color.BLACK, letra = inverte ? Color.BLACK : Color.WHITE;
+    /** O relógio é preto; o aviso toma a cor do prato. */
+    private void pinta(int cor) {
+        int fundo = cor < 0 ? Color.BLACK : Ajustes.FUNDO[cor], letra = cor < 0 ? Color.WHITE : Ajustes.LETRA[cor];
         GradientDrawable g = new GradientDrawable();
         g.setColor(fundo);
         g.setStroke(dp(3), letra);
         caixa.setBackground(g);
         for (Numero n : new Numero[]{hora, avisoHora, avisoMesa, avisoTempo}) n.cor(letra);
-        for (TextView t : new TextView[]{atrasos, avisoRotulo, avisoNome, avisoTxt}) t.setTextColor(letra);
+        for (TextView t : new TextView[]{avisoRotulo, avisoNome, avisoTxt}) t.setTextColor(letra);
     }
 
     private void mostra() {
@@ -269,7 +270,7 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
         atrasos.setVisibility(faltam == 0 || cresce ? View.GONE : View.VISIBLE);
         hora.setVisibility(cresce ? View.GONE : View.VISIBLE);
         aviso.setVisibility(cresce ? View.VISIBLE : View.GONE);
-        pinta(cresce && fila.get(vez).cor == Regras.VERMELHO);
+        pinta(cresce ? fila.get(vez).cor : -1);
         if (cresce) {
             Memoria.Aviso v = fila.get(vez);
             avisoRotulo.setText(fila.size() > 1 ? "Mesa  (" + (vez + 1) + " de " + fila.size() + ")" : "Mesa");
