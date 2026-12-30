@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="leitor_nome">Analista dos pratos</string>
-    <string name="leitor_explica">Lê os pedidos lançados no aplicativo de pedidos que você escolheu e avisa o que está demorando. Não usa as telas de senha, não toca em nada, não lê os outros aplicativos e não envia nada: o Relógio na tela não usa internet.</string>
+    <string name="leitor_explica">Lê os pedidos lançados no aplicativo de pedidos que você escolheu e avisa o que está demorando. Não usa as telas de senha, não toca em nada, não lê os outros aplicativos. Só se você juntar os tablets nos ajustes, a mesa, o prato e a hora do pedido vão para os outros tablets.</string>
 </resources>

@@ -1,0 +1,262 @@
+package app.amado.relogio;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.os.Process;
+import android.os.SystemClock;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Scanner;
+import java.util.function.Consumer;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * Junta os tablets: manda os pratos lançados aqui e busca, a cada 20 segundos, os que os outros lançaram.
+ * Usa o mesmo Firebase e a mesma conta dos tablets do app Em falta, por HTTPS comum: a biblioteca do Firebase travava em alguns tablets do restaurante.
+ * Só sai daqui: mesa, prato, hora, tempo previsto e quantas mesas estão abertas. Sem internet, os lançamentos esperam na fila.
+ */
+final class Rede {
+    private Rede() {}
+    private static final boolean TESTE = !BuildConfig.BANCO.isEmpty(); // só no teste automático: banco de mentira
+    private static final String CONTA = "tablet@example.com", CHAVE = "AIzaSyCTQol0Xj06A-m4AL3r540ezeEgI15MUpU", PROJETO = TESTE ? "demo-relogio" : "em-falta";
+    private static final String ENTRAR = TESTE ? "http://10.0.2.2:9099/" : "https://", BANCO = TESTE ? "http://10.0.2.2:8080/v1/" : "https://firestore.googleapis.com/v1/";
+    private static final String RAIZ = "projects/" + PROJETO + "/databases/(default)/documents";
+    private static final int PASSO = 20000, HORAS = 4, DIAS = 30;
+
+    private static final Handler tela = new Handler(Looper.getMainLooper());
+    private static Handler fundo;
+    private static Context c;
+    private static String token = "";
+    private static long tokenAte;
+    private static int espera = PASSO;
+    private static volatile long contato = -1;
+    private static volatile String problema = "";
+    /** A tela de ajustes, quando está aberta. */
+    static Runnable aoMudar;
+
+    private static final class Falha extends IOException {
+        final int codigo;
+        Falha(int codigo, String s) { super(s); this.codigo = codigo; }
+    }
+
+    private static SharedPreferences pasta() { return c.getSharedPreferences("rede", Context.MODE_PRIVATE); }
+
+    static void liga(Context x) {
+        if (c == null) {
+            c = x.getApplicationContext();
+            HandlerThread l = new HandlerThread("rede", Process.THREAD_PRIORITY_BACKGROUND); // nunca disputa com o aplicativo de pedidos
+            l.start();
+            fundo = new Handler(l.getLooper());
+        }
+        ja();
+    }
+    static void desliga() { if (fundo != null) fundo.removeCallbacks(volta); }
+    private static void ja() { fundo.removeCallbacks(volta); fundo.post(volta); }
+    private static void avisa() { tela.post(() -> { if (aoMudar != null) aoMudar.run(); if (Servico.agora != null) Servico.agora.redesenha(); }); }
+
+    static boolean junto(Context x) { return !x.getSharedPreferences("rede", Context.MODE_PRIVATE).getString("refresca", "").isEmpty(); }
+    static boolean noAr() { return contato >= 0 && SystemClock.elapsedRealtime() - contato < 90000; }
+    static String estado(Context x) {
+        return !junto(x) ? "Este tablet está sozinho: mostra só o que passa por ele."
+                : !problema.isEmpty() ? problema
+                : noAr() ? "Junto com os outros tablets."
+                : "Sem conexão agora. Os pedidos dos outros entram quando a internet voltar.";
+    }
+
+    /* ---------- entrar e sair ---------- */
+    /** A senha é usada uma vez e não fica guardada. fim recebe o que deu errado, ou um texto vazio. */
+    static void junta(Context x, String senha, Consumer<String> fim) {
+        liga(x);
+        fundo.post(() -> {
+            String erro = "";
+            try {
+                JSONObject r = new JSONObject(pede(ENTRAR + "identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + CHAVE,
+                        new JSONObject().put("email", CONTA).put("password", senha).put("returnSecureToken", true).toString(), false));
+                pasta().edit().putString("refresca", r.getString("refreshToken")).remove("desde").apply();
+                guardaToken(r.getString("idToken"), r.optLong("expiresIn", 3600));
+                problema = "";
+                espera = PASSO;
+                tela.post(() -> { Memoria.compartilha(c); ja(); });
+            } catch (Falha e) {
+                String m = String.valueOf(e.getMessage());
+                erro = m.contains("INVALID") || m.contains("NOT_FOUND") ? "Senha errada. É a senha dos tablets, a mesma do Em falta." : m.contains("TOO_MANY") ? "Muitas tentativas. Espere alguns minutos." : "O banco respondeu: " + m;
+            } catch (IOException e) { erro = "Sem internet. Tente de novo."; }
+            catch (JSONException e) { erro = "O banco deu uma resposta estranha. Tente de novo."; }
+            String s = erro;
+            tela.post(() -> fim.accept(s));
+        });
+    }
+
+    static void separa() {
+        pasta().edit().clear().apply();
+        fundo.post(() -> { token = ""; contato = -1; problema = ""; avisa(); });
+    }
+
+    private static void guardaToken(String t, long segundos) { token = t; tokenAte = SystemClock.elapsedRealtime() + (segundos - 300) * 1000; }
+
+    private static void confereToken() throws IOException, JSONException {
+        if (!token.isEmpty() && SystemClock.elapsedRealtime() < tokenAte) return;
+        try {
+            JSONObject r = new JSONObject(pede(ENTRAR + "securetoken.googleapis.com/v1/token?key=" + CHAVE,
+                    new JSONObject().put("grant_type", "refresh_token").put("refresh_token", pasta().getString("refresca", "")).toString(), false));
+            guardaToken(r.getString("id_token"), r.optLong("expires_in", 3600));
+            pasta().edit().putString("refresca", r.optString("refresh_token", pasta().getString("refresca", ""))).apply();
+        } catch (Falha e) {
+            if (e.codigo == 400) { pasta().edit().remove("refresca").apply(); token = ""; } // a senha dos tablets mudou: pede de novo
+            throw e;
+        }
+    }
+
+    /* ---------- mandar ---------- */
+    private static JSONObject texto(String s) throws JSONException { return new JSONObject().put("stringValue", s); }
+    private static JSONObject numero(int n) throws JSONException { return new JSONObject().put("integerValue", String.valueOf(n)); }
+
+    static void manda(Regras.Item i) {
+        if (c == null || !junto(c) || i.mesa.isEmpty()) return;
+        String hora = i.hora.truncatedTo(ChronoUnit.MINUTES).toString();
+        try { poe((i.mesa + "_" + Regras.simples(i.nome) + "_" + hora).replaceAll("[^A-Za-z0-9_-]", "-"), new JSONObject().put("mesa", texto(i.mesa)).put("nome", texto(i.nome)).put("hora", texto(hora)).put("base", numero(i.base))); }
+        catch (JSONException e) { /* não acontece com estes campos */ }
+    }
+
+    private static int ultimaConta = -1;
+    private static long contaEm;
+    static void movimento(int abertas) {
+        if (c == null || !junto(c) || abertas == ultimaConta && SystemClock.elapsedRealtime() - contaEm < 600000) return;
+        ultimaConta = abertas;
+        contaEm = SystemClock.elapsedRealtime();
+        try { poe("movimento", new JSONObject().put("abertas", numero(abertas))); } catch (JSONException e) { /* idem */ }
+    }
+
+    private static JSONArray fila() { try { return new JSONArray(pasta().getString("fila", "[]")); } catch (JSONException e) { return new JSONArray(); } }
+
+    private static void poe(String id, JSONObject campos) throws JSONException {
+        synchronized (Rede.class) {
+            JSONArray f = fila(), n = new JSONArray();
+            for (int i = 0; i < f.length(); i++) if (!f.getJSONObject(i).getString("id").equals(id)) n.put(f.getJSONObject(i));
+            n.put(new JSONObject().put("id", id).put("campos", campos).put("quando", System.currentTimeMillis()));
+            pasta().edit().putString("fila", n.toString()).apply();
+        }
+        ja();
+    }
+
+    private static void enviaFila() throws IOException, JSONException {
+        JSONArray f, w = new JSONArray();
+        synchronized (Rede.class) { f = fila(); }
+        if (f.length() == 0) return;
+        for (int i = 0; i < f.length(); i++) {
+            JSONObject o = f.getJSONObject(i);
+            if (System.currentTimeMillis() - o.getLong("quando") > HORAS * 3600000L) continue; // velho demais para interessar
+            w.put(new JSONObject().put("update", new JSONObject().put("name", RAIZ + "/pratos/" + o.getString("id")).put("fields", o.getJSONObject("campos")))
+                    .put("updateTransforms", new JSONArray().put(new JSONObject().put("fieldPath", "em").put("setToServerValue", "REQUEST_TIME"))));
+        }
+        if (w.length() > 0) pede(BANCO + RAIZ + ":commit", new JSONObject().put("writes", w).toString(), true);
+        synchronized (Rede.class) { // tira só o que foi: algo pode ter entrado enquanto enviava
+            JSONArray agora = fila(), n = new JSONArray();
+            for (int i = 0; i < agora.length(); i++) {
+                boolean foi = false;
+                for (int k = 0; k < f.length(); k++) foi |= f.getJSONObject(k).toString().equals(agora.getJSONObject(i).toString());
+                if (!foi) n.put(agora.getJSONObject(i));
+            }
+            pasta().edit().putString("fila", n.toString()).apply();
+        }
+    }
+
+    /* ---------- buscar ---------- */
+    private static JSONArray procura(String sinal, Instant quando) throws IOException, JSONException {
+        JSONObject em = new JSONObject().put("fieldPath", "em");
+        JSONObject q = new JSONObject().put("from", new JSONArray().put(new JSONObject().put("collectionId", "pratos")))
+                .put("where", new JSONObject().put("fieldFilter", new JSONObject().put("field", em).put("op", sinal).put("value", new JSONObject().put("timestampValue", quando.toString()))))
+                .put("orderBy", new JSONArray().put(new JSONObject().put("field", em))).put("limit", 300);
+        JSONArray r = new JSONArray(pede(BANCO + RAIZ + ":runQuery", new JSONObject().put("structuredQuery", q).toString(), true)), l = new JSONArray();
+        for (int i = 0; i < r.length(); i++) if (r.getJSONObject(i).has("document")) l.put(r.getJSONObject(i).getJSONObject("document"));
+        return l;
+    }
+
+    private static void busca() throws IOException, JSONException {
+        Instant cedo = Instant.now().minus(HORAS, ChronoUnit.HOURS), desde = Instant.parse(pasta().getString("desde", "2000-01-01T00:00:00Z"));
+        JSONArray l = procura("GREATER_THAN", desde.isBefore(cedo) ? cedo : desde.minusSeconds(3)); // 3 s de folga: dois envios quase juntos podem aparecer fora de ordem
+        List<Runnable> r = new ArrayList<>();
+        for (int i = 0; i < l.length(); i++) try {
+            JSONObject f = l.getJSONObject(i).getJSONObject("fields");
+            Instant em = Instant.parse(f.getJSONObject("em").getString("timestampValue"));
+            if (em.isAfter(desde)) desde = em;
+            if (f.has("abertas")) { int n = Integer.parseInt(f.getJSONObject("abertas").getString("integerValue")); r.add(() -> Memoria.movimentoDaRede(c, n, LocalDateTime.ofInstant(em, Ajustes.BRASILIA))); continue; }
+            String mesa = f.getJSONObject("mesa").getString("stringValue"), nome = f.getJSONObject("nome").getString("stringValue");
+            LocalDateTime hora = LocalDateTime.parse(f.getJSONObject("hora").getString("stringValue"));
+            int base = Integer.parseInt(f.getJSONObject("base").getString("integerValue"));
+            r.add(() -> Memoria.daRede(c, mesa, nome, hora, base));
+        } catch (JSONException | RuntimeException e) { /* registro estranho: pula */ }
+        pasta().edit().putString("desde", desde.toString()).apply();
+        if (!r.isEmpty()) tela.post(() -> { for (Runnable x : r) x.run(); });
+    }
+
+    /** Uma vez por dia, apaga o que passou de 30 dias. */
+    private static void limpa() throws IOException, JSONException {
+        String hoje = LocalDate.now(Ajustes.BRASILIA).toString();
+        if (hoje.equals(pasta().getString("limpou", ""))) return;
+        JSONArray l = procura("LESS_THAN", Instant.now().minus(DIAS, ChronoUnit.DAYS).minus(1, ChronoUnit.HOURS)), w = new JSONArray();
+        for (int i = 0; i < l.length(); i++) w.put(new JSONObject().put("delete", l.getJSONObject(i).getString("name")));
+        if (w.length() > 0) pede(BANCO + RAIZ + ":commit", new JSONObject().put("writes", w).toString(), true);
+        pasta().edit().putString("limpou", hoje).apply();
+    }
+
+    private static final Runnable volta = new Runnable() {
+        @Override public void run() {
+            fundo.removeCallbacks(this);
+            if (!junto(c)) return;
+            String antes = estado(c);
+            boolean acordado = c.getSystemService(PowerManager.class).isInteractive();
+            if (acordado || fila().length() > 0) try {
+                confereToken();
+                enviaFila();
+                if (acordado) { busca(); limpa(); }
+                contato = SystemClock.elapsedRealtime();
+                problema = "";
+                espera = PASSO;
+            } catch (Falha e) {
+                if (e.codigo == 401) token = "";
+                problema = !junto(c) ? "" : e.codigo == 403 ? "O banco ainda não liberou os pratos: falta publicar as regras no Firebase." : e.codigo == 429 ? "O limite grátis de hoje acabou. Por enquanto, só os pedidos deste tablet." : "O banco respondeu com erro " + e.codigo + ". Tentando de novo.";
+                espera = e.codigo == 429 ? 600000 : Math.min(espera * 2, 120000);
+            } catch (IOException | JSONException e) { espera = Math.min(espera * 2, 60000); }
+            if (!estado(c).equals(antes)) avisa();
+            fundo.postDelayed(this, espera);
+        }
+    };
+
+    private static String pede(String url, String corpo, boolean comToken) throws IOException {
+        HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
+        try {
+            h.setConnectTimeout(10000);
+            h.setReadTimeout(15000);
+            h.setDoOutput(true);
+            h.setRequestProperty("Content-Type", "application/json");
+            if (comToken) h.setRequestProperty("Authorization", "Bearer " + token);
+            try (OutputStream o = h.getOutputStream()) { o.write(corpo.getBytes(StandardCharsets.UTF_8)); }
+            int cod = h.getResponseCode();
+            String r = "";
+            try (InputStream i = cod < 400 ? h.getInputStream() : h.getErrorStream()) { if (i != null) { Scanner s = new Scanner(i, "UTF-8").useDelimiter("\\A"); r = s.hasNext() ? s.next() : ""; } }
+            if (cod >= 400) {
+                String m = "erro " + cod;
+                try { m = new JSONObject(r).getJSONObject("error").getString("message"); } catch (JSONException e) { /* fica o número */ }
+                throw new Falha(cod, m);
+            }
+            return r;
+        } finally { h.disconnect(); }
+    }
+}

@@ -84,6 +84,7 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
         avisoFixo();
         if (!Settings.canDrawOverlays(this)) { stopSelf(); return; }
         wm = getSystemService(WindowManager.class);
+        Rede.liga(this);
         monta();
         Ajustes.de(this).registerOnSharedPreferenceChangeListener(this);
         IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_ON);
@@ -106,6 +107,7 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
 
     @Override public void onDestroy() {
         relogio.removeCallbacksAndMessages(null);
+        Rede.desliga();
         if (agora == this) agora = null;
         if (caixa != null) {
             painel.fecha();

@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Os pratos lançados e o movimento da casa. Fica só no tablet. Usar sempre na linha principal. */
+/** Os pratos lançados e o movimento da casa. Rede troca os pratos com os outros tablets, se este estiver junto. Usar sempre na linha principal. */
 final class Memoria {
     private Memoria() {}
     static final int SOME = 30;          // minutos depois do limite em que o prato sai da lista: quase sempre já foi entregue
@@ -28,6 +28,7 @@ final class Memoria {
     static final ArrayDeque<String> ultimos = new ArrayDeque<>();
     private static final Map<String, Regras.Item> vistos = new LinkedHashMap<>();
     private static final Map<String, Integer> avisado = new HashMap<>();
+    private static final Map<String, LocalDateTime> fechada = new HashMap<>(); // mesas que fecharam: pratos de antes disso não voltam pela rede
     private static int abertas = -1;
     private static LocalDateTime abertasEm;
     private static boolean carregou;
@@ -49,15 +50,18 @@ final class Memoria {
             vistos.put(i.chave(), i);
             avisado.put(i.chave(), Integer.parseInt(p[4]));
         } catch (RuntimeException e) { /* linha estragada */ }
+        for (String s : pasta(c).getStringSet("fechadas", new HashSet<>())) try { String[] p = s.split("\t"); fechada.put(p[0], LocalDateTime.parse(p[1])); } catch (RuntimeException e) { /* linha estragada */ }
     }
 
     private static void guarda(Context c) {
         LocalDateTime a = agora();
         vistos.values().removeIf(i -> i.minutos(a) > Regras.limite(i) + SOME);
         avisado.keySet().removeIf(k -> !vistos.containsKey(k));
-        Set<String> p = new HashSet<>();
+        fechada.values().removeIf(t -> min(t, a) > 240);
+        Set<String> p = new HashSet<>(), f = new HashSet<>();
+        for (Map.Entry<String, LocalDateTime> e : fechada.entrySet()) f.add(e.getKey() + "\t" + e.getValue());
         for (Regras.Item i : vistos.values()) p.add(i.mesa + "\t" + i.nome + "\t" + i.hora + "\t" + i.base + "\t" + avisado.getOrDefault(i.chave(), 0));
-        pasta(c).edit().putStringSet("pratos", p).remove("mesas").apply();
+        pasta(c).edit().putStringSet("pratos", p).putStringSet("fechadas", f).remove("mesas").apply();
     }
 
     /* ---------- movimento ---------- */
@@ -75,28 +79,61 @@ final class Memoria {
     static void refazBase(Context c) { carrega(c); for (Regras.Item i : vistos.values()) i.base = base(c); for (Regras.Item i : tela) i.base = base(c); guarda(c); }
 
     /** Tela Mesas Abertas. total vem do próprio Android e conta também o que ficou fora da tela. */
-    static void abriuLista(Context c, List<String> nums, int total, boolean inteira) {
+    static void abriuLista(Context c, List<String> nums, int total, boolean inteira, LocalDateTime desde) {
         carrega(c);
         int fora = 0;
         for (String m : nums) if (!Regras.salao(m)) fora++;
         abertas = Math.max(total, nums.size()) - fora;
         abertasEm = agora();
-        if (inteira) { // o que não está nela já fechou
-            vistos.values().removeIf(i -> !i.mesa.isEmpty() && !nums.contains(i.mesa));
+        Rede.movimento(abertas);
+        if (inteira) { // o que não está nela já fechou. A lista pode ter uns minutos: prato novo de outro tablet não sai por causa dela
+            LocalDateTime ate = desde.minusMinutes(5);
+            for (Regras.Item i : new ArrayList<>(vistos.values())) if (!i.mesa.isEmpty() && !nums.contains(i.mesa) && i.hora.isBefore(ate)) { vistos.remove(i.chave()); fechada.put(i.mesa, ate); }
         }
         guarda(c);
     }
 
+    /* ---------- outros tablets ---------- */
+    static void daRede(Context c, String mesa, String nome, LocalDateTime hora, int base) {
+        carrega(c);
+        LocalDateTime a = agora();
+        if (mesa.isEmpty() || !Regras.salao(mesa) || nome.isEmpty() || nome.length() > 90 || hora.isAfter(a.plusMinutes(5))) return;
+        LocalDateTime f = fechada.get(mesa);
+        if (f != null && hora.isBefore(f)) return;
+        Regras.Item i = new Regras.Item(mesa, nome, hora, false);
+        i.base = base == 40 || base == 90 ? base : 60;
+        long m = i.minutos(a);
+        if (igual(i) != null || m > Regras.limite(i) + SOME) return;
+        vistos.put(i.chave(), i);
+        avisado.put(i.chave(), m < 5 ? 0 : estagio(m - Regras.limite(i))); // chegou atrasado pela rede: entra na lista sem disparar vários avisos de uma vez
+        guarda(c);
+        if (Servico.agora != null) Servico.agora.redesenha();
+    }
+    static void movimentoDaRede(Context c, int n, LocalDateTime em) {
+        if (n < 0 || n > 200 || abertasEm != null && !em.isAfter(abertasEm)) return;
+        abertas = n;
+        abertasEm = em;
+        if (Servico.agora != null) Servico.agora.redesenha();
+    }
+    /** Este tablet acabou de se juntar: os outros recebem o que ele já tinha. */
+    static void compartilha(Context c) { for (Regras.Item i : pratos(c)) Rede.manda(i); }
+
     /* ---------- pratos ---------- */
+    /** O mesmo prato já anotado: visto no envio, na Detalhada (com a hora do servidor) ou em outro tablet. */
+    private static Regras.Item igual(Regras.Item i) {
+        for (Regras.Item x : vistos.values()) if (x.mesa.equals(i.mesa) && Regras.simples(x.nome).equals(Regras.simples(i.nome)) && Math.abs(min(x.hora, i.hora)) <= 3) return x;
+        return null;
+    }
+
     private static void anota(Context c, Regras.Item i, boolean novo) {
-        Regras.Item velho = null; // o mesmo prato, visto no envio e depois na Detalhada, com a hora do servidor
-        for (Regras.Item x : vistos.values()) if (x.mesa.equals(i.mesa) && Regras.simples(x.nome).equals(Regras.simples(i.nome)) && Math.abs(min(x.hora, i.hora)) <= 3) velho = x;
+        Regras.Item velho = igual(i);
         int est = 0;
         if (velho != null) { i.base = velho.base; est = avisado.getOrDefault(velho.chave(), 0); vistos.remove(velho.chave()); avisado.remove(velho.chave()); }
         else { i.base = base(c); if (!novo) est = estagio(i.minutos(agora()) - Regras.limite(i)); } // já estava assim ao abrir a mesa: a pessoa está vendo
         if (i.minutos(agora()) > Regras.limite(i) + SOME) return;
         vistos.put(i.chave(), i);
         avisado.put(i.chave(), est);
+        if (velho == null && !Ajustes.fora(c, i.nome)) Rede.manda(i);
     }
 
     /** "Envio de Pedido: Sucesso". */

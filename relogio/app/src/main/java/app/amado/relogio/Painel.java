@@ -129,7 +129,7 @@ final class Painel {
 
     /** Tudo o que o tablet sabe do salão. */
     void mostraSalao() {
-        monta("Salão", Memoria.movimento(c) + "." + (Leitor.pausaAte > SystemClock.uptimeMillis() ? " Leitura em pausa: o aplicativo de pedidos ficou lento." : ""), Memoria.pratos(c), Memoria.foraDoSalao(c));
+        monta("Salão", Memoria.movimento(c) + "." + (Rede.junto(c) ? "\n" + Rede.estado(c) : "") + (Leitor.pausaAte > SystemClock.uptimeMillis() ? " Leitura em pausa: o aplicativo de pedidos ficou lento." : ""), Memoria.pratos(c), Memoria.foraDoSalao(c));
     }
 
     private void monta(String nome, String sub, List<Regras.Item> itens, List<Regras.Item> fora) {

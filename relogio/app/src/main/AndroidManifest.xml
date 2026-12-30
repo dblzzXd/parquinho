@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- sem INTERNET: o app não envia nada para fora do tablet -->
+    <!-- só para juntar os tablets (Rede.java); sem a senha dos tablets, o app não se conecta a nada -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -13,7 +14,7 @@
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
     </queries>
-    <application android:allowBackup="false" android:icon="@mipmap/icone" android:label="Relógio na tela" android:theme="@style/Tela">
+    <application android:allowBackup="false" android:usesCleartextTraffic="${semCadeado}" android:icon="@mipmap/icone" android:label="Relógio na tela" android:theme="@style/Tela">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
