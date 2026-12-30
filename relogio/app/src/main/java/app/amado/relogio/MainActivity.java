@@ -8,6 +8,7 @@ import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -111,6 +112,8 @@ public class MainActivity extends Activity {
         SeekBar s = new SeekBar(this);
         s.setMax(Ajustes.MAIOR - Ajustes.MENOR);
         s.setProgress(Ajustes.tamanho(this) - Ajustes.MENOR);
+        s.setProgressTintList(ColorStateList.valueOf(Color.WHITE));
+        s.setThumbTintList(ColorStateList.valueOf(Color.WHITE));
         s.setContentDescription("Tamanho do relógio");
         s.setPadding(dp(16), dp(16), dp(16), dp(16));
         s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {

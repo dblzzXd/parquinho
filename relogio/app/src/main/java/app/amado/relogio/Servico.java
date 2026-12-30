@@ -168,7 +168,7 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
         meio.addView(avisoMesa, new LinearLayout.LayoutParams(-2, -2));
         meio.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         meio.addView(avisoTempo, new LinearLayout.LayoutParams(-2, -2));
-        avisoNome = texto(36, true);
+        avisoNome = texto(32, true);
         avisoNome.setMaxLines(2);
         avisoNome.setEllipsize(TextUtils.TruncateAt.END);
         avisoTxt = texto(24, false);
