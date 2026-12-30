@@ -34,6 +34,7 @@ lanca() { # o pedido inteiro, como no vídeo
   toca digito; toca digito; toca entrar; sleep 2; toca grupo; sleep 1; toca produto; sleep 2
   toca finalizar; toca enviar; sleep 3
 }
+adb shell settings put global hide_error_dialogs 1 # aviso de sistema lento não pode cobrir a tela
 if [ -f antiga/relogio.apk ]; then
   adb install antiga/relogio.apk
   if adb install -r relogio.apk; then echo "OK instala por cima da versão publicada"; else echo "AVISO: assinatura diferente, precisa desinstalar a antiga"; adb uninstall $P; fi
@@ -53,7 +54,6 @@ adb shell input text senha-de-teste; adb shell input keyevent BACK; sleep 1
 clica 'text="Juntar com os outros tablets"'; naTela "Junto com os outros tablets"; foto 1b-junto; echo "OK juntou"
 adb shell settings put secure enabled_accessibility_services $P/$P.Leitor; adb shell settings put secure accessibility_enabled 1; sleep 3
 adb shell am start -W -n $P/.MainActivity; sleep 2; foto 2-analista-ligado
-adb shell settings put global hide_error_dialogs 1 # aviso de sistema lento não pode cobrir a tela
 for i in 1 2 3 4 5; do adb root || true; sleep 4; adb wait-for-device; if [ "$(adb shell id -u | tr -d '\r')" = 0 ]; then break; fi; done
  adb shell settings put global auto_time 0
 adb shell am start -W -n app.amado.falso/.Tela; sleep 5
