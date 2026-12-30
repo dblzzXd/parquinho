@@ -32,7 +32,7 @@ public class Leitor extends AccessibilityService {
     private volatile String app = "";
     private volatile Regras.Qual qual = Regras.Qual.OUTRA;
     private volatile String mesa = "", tocado;
-    private volatile long proxima, tocouEm;
+    private volatile long proxima, proximaTela, tocouEm;
     private long esperandoDesde;
     private final java.util.Set<String> abertas = new java.util.LinkedHashSet<>(); // só na linha de leitura
     private int lentas;
@@ -70,6 +70,7 @@ public class Leitor extends AccessibilityService {
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
         if (fundo == null || app.isEmpty() || e.getPackageName() == null || !app.contentEquals(e.getPackageName())) return;
         int espera = ESPERA;
+        boolean telaNova = false;
         switch (e.getEventType()) {
             case AccessibilityEvent.TYPE_VIEW_CLICKED:
                 if (qual == Regras.Qual.SENHA) return; // teclas da senha: nem olha
@@ -91,6 +92,7 @@ public class Leitor extends AccessibilityService {
             case AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED:
                 if (tem(e, "envio de pedido") && tem(e, "sucesso")) { fundo.post(this::enviou); return; }
                 espera = TELA_NOVA;
+                telaNova = true;
                 break;
             case AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED:
                 if (qual == Regras.Qual.NUMERO && SystemClock.uptimeMillis() > pausaAte) { // quem digita rápido sai da tela antes da leitura: pega "Mesa 22" na hora
@@ -105,7 +107,7 @@ public class Leitor extends AccessibilityService {
         fundo.removeCallbacks(le);
         if (esperandoDesde == 0) esperandoDesde = a;
         long quando = Math.min(a + espera, esperandoDesde + 700); // tela que não para de mexer não adia a leitura para sempre
-        fundo.postAtTime(le, Math.max(quando, Math.max(proxima, pausaAte)));
+        fundo.postAtTime(le, Math.max(quando, Math.max(telaNova ? proximaTela : proxima, pausaAte)));
     }
 
     private final Runnable le = this::leia;
@@ -160,7 +162,10 @@ public class Leitor extends AccessibilityService {
         } catch (RuntimeException e) { bruto = "erro: " + e; }
 
         long gasto = SystemClock.uptimeMillis() - comeco;
-        proxima = SystemClock.uptimeMillis() + Math.max(INTERVALO, Math.min(8000, gasto * 8));
+        // descansa pelo menos 3 vezes o que leu; mais que isso, a tela Itens passa sem ser vista e o pedido se perde
+        proxima = SystemClock.uptimeMillis() + Math.max(INTERVALO, Math.min(3000, gasto * 3));
+        proximaTela = SystemClock.uptimeMillis() + Math.max(150, gasto);
+        android.util.Log.i("RELOGIO", qual + " " + gasto + " ms"); // só o tipo da tela e a demora, nunca o conteúdo
         lentas = gasto > LENTO ? lentas + 1 : 0;
         if (lentas >= 3) { pausaAte = SystemClock.uptimeMillis() + PAUSA; lentas = 0; } // o aplicativo está travando: deixa ele respirar
 
