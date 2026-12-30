@@ -135,19 +135,17 @@ final class Painel {
         LocalDateTime a = Memoria.agora();
         List<Regras.Item> l = Memoria.daTela(c);
         l.sort(Comparator.comparing((Regras.Item i) -> Regras.limite(i) - i.minutos(a)));
-        monta(Memoria.lugar(Memoria.mesa), "", l, new ArrayList<>(), Memoria.foraDaConta(c), false);
+        monta(Memoria.lugar(Memoria.mesa), "", l, Memoria.foraDaConta(c), false);
     }
 
     /** Tudo o que o tablet sabe do salão. */
     void mostraSalao() {
-        List<Memoria.Aviso> mesas = new ArrayList<>();
-        for (Memoria.Aviso v : Memoria.avisos(c)) if (v.deMesa) mesas.add(v);
-        monta("Salão", Memoria.movimento(c) + "." + (Leitor.pausaAte > SystemClock.uptimeMillis() ? " Leitura em pausa: o aplicativo de pedidos ficou lento." : ""), Memoria.pratos(c), mesas, Memoria.foraDoSalao(c), true);
+        monta("Salão", Memoria.movimento(c) + "." + (Leitor.pausaAte > SystemClock.uptimeMillis() ? " Leitura em pausa: o aplicativo de pedidos ficou lento." : ""), Memoria.pratos(c), Memoria.foraDoSalao(c), true);
     }
 
-    private void monta(String nome, String sub, List<Regras.Item> itens, List<Memoria.Aviso> mesas, List<Regras.Item> fora, boolean comMesa) {
+    private void monta(String nome, String sub, List<Regras.Item> itens, List<Regras.Item> fora, boolean comMesa) {
         LocalDateTime a = Memoria.agora();
-        int ruins = mesas.size(), perto = 0;
+        int ruins = 0, perto = 0;
         StringBuilder s = new StringBuilder(nome).append(sub).append(verFora).append(fora.size());
         List<String> frases = new ArrayList<>();
         for (Regras.Item i : itens) {
@@ -157,21 +155,12 @@ final class Painel {
             frases.add(f);
             s.append('\n').append(f);
         }
-        for (Memoria.Aviso v : mesas) s.append('\n').append(v.titulo).append(v.texto);
         if (aberto && assinatura.contentEquals(s)) return; // nada mudou: não mexe na rolagem
         assinatura = s.toString();
         titulo.setText(nome);
-        String conta = itens.isEmpty() && mesas.isEmpty() ? "Nenhum prato na lista." : ruins == 0 && perto == 0 ? "Pratos no tempo." : (ruins > 0 ? ruins + " para conferir" : "") + (ruins > 0 && perto > 0 ? ", " : "") + (perto > 0 ? perto + " perto do limite" : "") + ".";
+        String conta = itens.isEmpty() ? "Nenhum prato na lista." : ruins == 0 && perto == 0 ? "Pratos no tempo." : (ruins > 0 ? ruins + " para conferir" : "") + (ruins > 0 && perto > 0 ? ", " : "") + (perto > 0 ? perto + " perto do limite" : "") + ".";
         resumo.setText(sub.isEmpty() ? conta : sub + "\n" + conta);
         lista.removeAllViews();
-        for (Memoria.Aviso v : mesas) {
-            LinearLayout l = faixa();
-            TextView t = texto(18, CORES[Regras.VERMELHO], true);
-            t.setText(v.titulo + ": " + v.texto);
-            l.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
-            l.addView(botao("Já passei", x -> { Memoria.atendeu(c, v.mesa); if (Servico.agora != null) Servico.agora.redesenha(); }), margem(dp(10)));
-            lista.addView(l);
-        }
         for (int k = 0; k < itens.size(); k++) {
             Regras.Item i = itens.get(k);
             LinearLayout l = faixa();

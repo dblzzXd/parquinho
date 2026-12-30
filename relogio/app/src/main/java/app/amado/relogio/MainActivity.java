@@ -132,7 +132,7 @@ public class MainActivity extends Activity {
             Ajustes.marcas(this, l);
         });
         c.addView(grade, linha(dp(10)));
-        c.addView(texto("Arraste o relógio para mudar de lugar. Um toque abre a lista de pratos e mesas. Segurar abre esta tela.", 17, false), linha(dp(28)));
+        c.addView(texto("Arraste o relógio para mudar de lugar. Um toque abre a lista de pratos. Segurar abre esta tela.", 17, false), linha(dp(28)));
 
         LinearLayout meio = new LinearLayout(this); // no tablet deitado, a coluna não estica demais
         meio.setGravity(Gravity.CENTER_HORIZONTAL);
