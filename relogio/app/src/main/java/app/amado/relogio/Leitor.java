@@ -92,7 +92,7 @@ public class Leitor extends AccessibilityService {
                 }
                 if (senha && preco) for (CharSequence t : e.getText()) if (t != null && produto == null) produto = Regras.nome(t.toString(), false);
                 if (qual == Regras.Qual.ABERTAS && SystemClock.uptimeMillis() - tocouEm > 300) { // a linha tocada veio sem texto: procura dentro dela
-                    String m = mesaDentro(e.getSource(), 0);
+                    String m = mesaDentro(e.getSource(), new int[]{40});
                     if (m != null) tocouMesa(m);
                 }
                 // linha com nome e preço: é um produto. Não espera a leitura da tela Produtos, nem o recado "Item adicionado!", que atrasa quando há outro na frente
@@ -100,14 +100,14 @@ public class Leitor extends AccessibilityService {
                 if (senha) return;
                 break;
             case AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED:
-                if (tem(e, "envio de pedido") && tem(e, "sucesso")) { String m = mesa; fundo.post(() -> enviou(m)); return; } // a mesa deste instante: quem é rápido já vai começar outra
+                if (tem(e, "envio de pedido") && tem(e, "sucesso")) { String m = mesa; qual = Regras.Qual.ENVIADO; fundo.post(() -> enviou(m)); return; } // a mesa deste instante: quem é rápido já vai começar outra
                 espera = TELA_NOVA;
                 telaNova = true;
                 break;
             case AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED:
-                if ((qual == Regras.Qual.NUMERO || qual == Regras.Qual.OUTRA) && (qual == Regras.Qual.NUMERO || (e.getContentChangeTypes() & AccessibilityEvent.CONTENT_CHANGE_TYPE_TEXT) != 0) && SystemClock.uptimeMillis() > pausaAte) { // quem digita rápido sai da tela antes da leitura: pega "Mesa 22" na hora
-                    AccessibilityNodeInfo n = e.getSource();
-                    String m = qual == Regras.Qual.NUMERO ? mesaDentro(n, 0) : n == null || n.getText() == null ? null : Regras.mesaSozinha(n.getText().toString());
+                // quem digita rápido sai da tela antes da leitura: pega "Mesa 22" na hora em que o texto muda
+                if (qual != Regras.Qual.SENHA && qual != Regras.Qual.ABERTAS && (qual == Regras.Qual.NUMERO || (e.getContentChangeTypes() & AccessibilityEvent.CONTENT_CHANGE_TYPE_TEXT) != 0) && SystemClock.uptimeMillis() > pausaAte) {
+                    String m = mesaDentro(e.getSource(), new int[]{40});
                     if (m != null) { mesa = m; viuMesa = SystemClock.uptimeMillis(); }
                 }
                 break;
@@ -140,10 +140,10 @@ public class Leitor extends AccessibilityService {
 
     private void limpa() { pedido.clear(); tocados.clear(); inteiro = false; }
 
-    private static String mesaDentro(AccessibilityNodeInfo n, int fundura) {
-        if (n == null || fundura > 4) return null;
+    private static String mesaDentro(AccessibilityNodeInfo n, int[] sobra) {
+        if (n == null || sobra[0]-- <= 0) return null;
         String m = n.getText() == null ? null : Regras.mesaSozinha(n.getText().toString());
-        for (int i = 0; m == null && i < Math.min(n.getChildCount(), 6); i++) m = mesaDentro(n.getChild(i), fundura + 1);
+        for (int i = 0; m == null && sobra[0] > 0 && i < n.getChildCount(); i++) m = mesaDentro(n.getChild(i), sobra);
         return m;
     }
 
