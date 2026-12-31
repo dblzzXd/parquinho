@@ -25,6 +25,40 @@ public class Tela extends Activity {
             {"BELTRANA", 47, "1,000", "CASQUINHA DE SIRI NA MANTEIGA", "R$ 26,00"}, {"BELTRANA", 12, "1,000", "P/2 PEIXE BRANCO C/CAMARAO", "R$ 158,00"}};
     boolean detalhada, peloMapa;
 
+    /* ---------- dedos rápidos: o próprio aplicativo de mentira aperta os botões, com o intervalo pedido ---------- */
+    final java.util.Map<String, View> botoes = new java.util.HashMap<>();
+    final java.util.List<String> escolhidos = new java.util.ArrayList<>();
+    boolean rapido, avisaTela;
+    int passoOk = 130;
+    @Override public void setContentView(View v) { super.setContentView(v); if (avisaTela) v.post(() -> v.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)); }
+
+    /** mesas "31,32"; passo em milésimos; janelas: avisa ao trocar de tela, como quem abre outra janela. */
+    void rapido(String mesas, int passo, boolean janelas) {
+        rapido = true; avisaTela = janelas;
+        java.util.List<Runnable> l = new java.util.ArrayList<>();
+        for (String m : mesas.split(",")) {
+            l.add(() -> escolhidos.clear());
+            l.add(aperta("pedido"));
+            for (char d : m.toCharArray()) l.add(aperta("t" + d));
+            l.add(aperta("avancar"));
+            for (int i = 0; i < 4; i++) l.add(aperta("digito"));
+            l.add(aperta("entrar"));
+            for (String p : new String[]{"P/2 MOQUECA DE POLVO", "P/3 FILE AO FUNGHI", "LASANHA DE CAMARAO"}) { l.add(aperta("grupo")); l.add(aperta("produto " + p)); }
+            l.add(aperta("finalizar"));
+            l.add(aperta("enviar"));
+            l.add(aperta("ok"));
+        }
+        proximo(l, 0, passo);
+    }
+    Runnable aperta(String b) { return () -> botoes.get(b).performClick(); }
+    void proximo(java.util.List<Runnable> l, int i, int passo) {
+        if (i == l.size()) { Log.i("FALSO", "acabou=1 1"); return; }
+        if (i > 0 && botoes.get("ok") == null && esperandoOk) { getWindow().getDecorView().postDelayed(() -> proximo(l, i, passo), 20); return; }
+        l.get(i).run();
+        getWindow().getDecorView().postDelayed(() -> proximo(l, i + 1, passo), passo);
+    }
+    boolean esperandoOk;
+
     TextView texto(String s) { TextView t = new TextView(this); t.setText(s); t.setTextSize(17); t.setTextColor(Color.WHITE); t.setPadding(8, 0, 8, 0); return t; }
     LinearLayout coluna(String titulo) {
         LinearLayout c = new LinearLayout(this);
@@ -50,10 +84,10 @@ public class Tela extends Activity {
         }, 800);
     }
 
-    @Override protected void onCreate(Bundle b) { super.onCreate(b); inicio(); }
+    @Override protected void onCreate(Bundle b) { super.onCreate(b); inicio(); if (getIntent().hasExtra("mesas")) getWindow().getDecorView().postDelayed(() -> rapido(getIntent().getStringExtra("mesas"), getIntent().getIntExtra("passo", 300), getIntent().getBooleanExtra("janelas", false)), 2500); }
     @Override public void onBackPressed() { inicio(); }
 
-    void vai(LinearLayout c, String s, String nome, Runnable f) { Button b = new Button(this); b.setText(s); b.setOnClickListener(v -> v.post(f)); onde(nome, b); c.addView(b); }
+    void vai(LinearLayout c, String s, String nome, Runnable f) { Button b = new Button(this); b.setText(s); b.setOnClickListener(v -> v.post(f)); botoes.put(nome, b); onde(nome, b); c.addView(b); }
 
     void inicio() {
         peloMapa = false;
@@ -69,6 +103,9 @@ public class Tela extends Activity {
         TextView n = texto(""), m = texto("Mesa");
         c.addView(n); c.addView(m);
         vai(c, "2", "tecla", () -> { n.append("2"); m.setText("Mesa " + n.getText()); });
+        LinearLayout r = new LinearLayout(this);
+        for (int d = 0; d < 10; d++) { String s = "" + d; Button b = new Button(this); b.setText(s); b.setOnClickListener(v -> v.post(() -> { n.append(s); m.setText("Mesa " + n.getText()); })); botoes.put("t" + s, b); r.addView(b, new LinearLayout.LayoutParams(0, -2, 1)); }
+        c.addView(r);
         vai(c, "AVANÇAR", "avancar", this::senha);
         setContentView(c);
     }
@@ -92,20 +129,22 @@ public class Tela extends Activity {
     void produtos() {
         LinearLayout c = coluna("Produtos");
         vai(c, "P/3 PICANHA ARGENTINA NA CHAPA R$ 228,00", "produto", () -> { Toast.makeText(this, "Item adicionado!", Toast.LENGTH_SHORT).show(); grupos(); });
+        if (rapido) for (String p : new String[]{"P/2 MOQUECA DE POLVO", "P/3 FILE AO FUNGHI", "LASANHA DE CAMARAO"}) vai(c, p + " R$ 99,00", "produto " + p, () -> { escolhidos.add("1,000 " + p); Toast.makeText(this, "Item adicionado!", Toast.LENGTH_SHORT).show(); grupos(); });
         setContentView(c);
     }
 
     void itens() {
         LinearLayout c = coluna("Itens");
         ListView l = new ListView(this);
-        l.setAdapter(new ArrayAdapter<String>(this, 0, peloMapa ? new String[]{"1,000 P/3 FILE A PARMEGIANA", "65,000 DIFERENCA 4"} : new String[]{"1,000 P/3 PICANHA ARGENTINA NA CHAPA", "2,000 AGUA S/GAS", "1,000 LASANHA BOLONHESA"}) {
+        l.setAdapter(new ArrayAdapter<String>(this, 0, rapido ? escolhidos.toArray(new String[0]) : peloMapa ? new String[]{"1,000 P/3 FILE A PARMEGIANA", "65,000 DIFERENCA 4"} : new String[]{"1,000 P/3 PICANHA ARGENTINA NA CHAPA", "2,000 AGUA S/GAS", "1,000 LASANHA BOLONHESA"}) {
             @Override public View getView(int i, View v, ViewGroup g) { return linha(texto(getItem(i)), null, null, texto("R$ 8,00")); }
         });
         c.addView(l, new LinearLayout.LayoutParams(-1, 600));
         vai(c, "ENVIAR", "enviar", () -> {
             inicio();
+            if (rapido) { botoes.remove("ok"); esperandoOk = true; }
             ProgressDialog p = ProgressDialog.show(this, "", "Conectando...");
-            getWindow().getDecorView().postDelayed(() -> { p.dismiss(); new AlertDialog.Builder(this).setTitle("Envio de Pedido").setMessage("Sucesso").setPositiveButton("OK", null).show(); }, 900);
+            getWindow().getDecorView().postDelayed(() -> { p.dismiss(); AlertDialog d = new AlertDialog.Builder(this).setTitle("Envio de Pedido").setMessage("Sucesso").setPositiveButton("OK", null).show(); if (rapido) getWindow().getDecorView().postDelayed(() -> { botoes.put("ok", d.getButton(AlertDialog.BUTTON_POSITIVE)); esperandoOk = false; }, passoOk); }, rapido ? 300 : 900);
         });
         setContentView(c);
     }
