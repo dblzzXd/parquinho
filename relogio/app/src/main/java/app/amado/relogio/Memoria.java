@@ -142,7 +142,7 @@ final class Memoria {
     static void lancou(Context c, String m, List<String> nomes) {
         carrega(c);
         LocalDateTime a = agora().truncatedTo(ChronoUnit.MINUTES);
-        ultimos.addFirst(String.format("%02d:%02d", a.getHour(), a.getMinute()) + "  Mesa " + (m.isEmpty() ? "?" : m) + ": " + String.join(", ", nomes));
+        ultimos.addFirst(String.format("%02d:%02d", a.getHour(), a.getMinute()) + "  Mesa " + (m.isEmpty() ? "?" : m) + ": " + (nomes.isEmpty() ? "enviado, mas não deu tempo de ler os pratos" : String.join(", ", nomes)));
         while (ultimos.size() > 8) ultimos.removeLast();
         if (!Regras.salao(m)) return;
         for (String n : nomes) anota(c, new Regras.Item(m, n, a, false), true);

@@ -241,6 +241,10 @@ final class Regras {
         return r;
     }
 
+    /** Quantas linhas "1,000" aparecem na tela Itens, contando o que não é prato nem bebida. */
+    static int quantidades(List<Pedaco> l) { int n = 0; for (Pedaco p : l) if (QUANTAS.matcher(p.texto).find()) n++; return n; }
+    private static final Pattern QUANTAS = Pattern.compile("^\\s*\\d+,\\d{3}\\b");
+
     static boolean temPreco(String s) { return PRECO.matcher(s).find(); }
 
     /* ---------- salão ---------- */

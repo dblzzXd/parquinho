@@ -68,6 +68,7 @@ sim("situação do prato", (Regras.situacao(68, 60) + "/" + Regras.situacao(60, 
         List<Regras.Pedaco> it2 = tela("Itens", "1,000|AGUA S/GAS|R$ 8,00|X", "2,000|P/3 PICANHA ARGENTINA NA CHAPA|R$ 228,00|X", "65,000|DIFERENCA 4|R$ 65,00|X", "VOLTAR|ENVIAR");
         String qi = "[Agua s/gas, Picanha argentina na chapa p/3]";
         sim("itens do pedido", Regras.qual(it1) == Regras.Qual.ITENS && Regras.itensDoPedido(it1, AGORA).toString().equals(qi) && Regras.itensDoPedido(it2, AGORA).toString().equals(qi));
+        sim("linhas da tela Itens", Regras.quantidades(it1) == 3 && Regras.quantidades(it2) == 3);
         sim("envio com sucesso", Regras.qual(tela("Envio de Pedido", "Sucesso", "OK")) == Regras.Qual.ENVIADO && Regras.qual(tela("Envio de Pedido", "Erro ao conectar", "OK")) == Regras.Qual.OUTRA);
         List<Regras.Pedaco> ab = tela("Mesas Abertas", "MESA 7 ( )", "MESA 42 (FULANO)", "MESA 100 ( )", "VOLTAR");
         sim("mesas abertas, sem o nome do cliente", Regras.qual(ab) == Regras.Qual.ABERTAS && Regras.mesas(ab).toString().equals("[7, 42, 100]"));

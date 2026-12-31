@@ -5,6 +5,7 @@ import android.accessibilityservice.AccessibilityServiceInfo;
 import android.content.ComponentName;
 import android.content.Context;
 import android.graphics.Rect;
+import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
@@ -22,7 +23,7 @@ import java.util.List;
  * Ler ocupa um pouco o aplicativo lido: o intervalo cresce se ele estiver lento e a leitura para sozinha se ele travar.
  */
 public class Leitor extends AccessibilityService {
-    private static final int ESPERA = 250, TELA_NOVA = 120, INTERVALO = 400, CONFERE = 4000, TETO = 1500, LENTO = 1500, PAUSA = 180000;
+    private static final int ESPERA = 120, TELA_NOVA = 50, INTERVALO = 200, CONFERE = 4000, TETO = 1500, LENTO = 1500, PAUSA = 180000;
     static Leitor agora;
     static volatile long pausaAte;
 
@@ -31,15 +32,19 @@ public class Leitor extends AccessibilityService {
     private Handler fundo;
     private volatile String app = "";
     private volatile Regras.Qual qual = Regras.Qual.OUTRA;
-    private volatile String mesa = "", tocado;
+    private volatile String mesa = "";
     private volatile boolean pedindo; // passou pela senha: há um pedido em andamento para esta mesa
-    private volatile long proxima, proximaTela, tocouEm;
-    private long esperandoDesde;
+    private volatile long proxima, proximaTela, tocouEm, viuMesa;
+    private volatile int ligeiras; // leituras com descanso curto que ainda pode fazer nesta tela
+    private long marcada; // quando está marcada a próxima leitura; 0 se nenhuma
     private final java.util.Set<String> abertas = new java.util.LinkedHashSet<>(); // só na linha de leitura
     private java.time.LocalDateTime abertasDesde;
     private int lentas;
     private boolean tinhaItens;
-    private final List<String> pedido = new ArrayList<>(); // só na linha de leitura
+    private final List<String> pedido = new ArrayList<>(); // o que a tela Itens mostrou; só na linha de leitura
+    private final List<String> tocados = new ArrayList<>(); // os produtos em que a pessoa tocou, para quando Itens passa rápido demais; só na linha de leitura
+    private boolean inteiro; // a tela Itens apareceu completa
+    private long enviouEm;
 
     static boolean ligado(Context c) {
         String s = Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
@@ -75,45 +80,54 @@ public class Leitor extends AccessibilityService {
         boolean telaNova = false;
         switch (e.getEventType()) {
             case AccessibilityEvent.TYPE_VIEW_CLICKED:
-                if (qual == Regras.Qual.SENHA) return; // teclas da senha: nem olha
+                boolean senha = qual == Regras.Qual.SENHA; // só procura preço, que tecla de senha não tem: quem é rápido já pode estar tocando no produto
                 String produto = null;
                 boolean preco = false;
                 for (CharSequence t : e.getText()) {
                     if (t == null) continue;
-                    String s = t.toString(), m = Regras.mesaSozinha(s);
+                    String s = t.toString(), m = senha ? null : Regras.mesaSozinha(s);
                     if (m != null) tocouMesa(m);
                     if (Regras.temPreco(s)) preco = true;
-                    if (produto == null) produto = Regras.nome(s, false);
+                    if (produto == null && !senha) produto = Regras.nome(s, false);
                 }
+                if (senha && preco) for (CharSequence t : e.getText()) if (t != null && produto == null) produto = Regras.nome(t.toString(), false);
                 if (qual == Regras.Qual.ABERTAS && SystemClock.uptimeMillis() - tocouEm > 300) { // a linha tocada veio sem texto: procura dentro dela
                     String m = mesaDentro(e.getSource(), 0);
                     if (m != null) tocouMesa(m);
                 }
-                if (qual == Regras.Qual.PRODUTOS && preco && produto != null) tocado = Regras.legivel(produto);
+                // linha com nome e preço: é um produto. Não espera a leitura da tela Produtos, nem o recado "Item adicionado!", que atrasa quando há outro na frente
+                if (qual != Regras.Qual.ABERTAS && qual != Regras.Qual.ITENS && preco && produto != null) { String p = Regras.legivel(produto); fundo.post(() -> tocados.add(p)); }
+                if (senha) return;
                 break;
-            case AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED: // recado rápido "Item adicionado!"
-                String p = tocado;
-                if (p != null && tem(e, "item adicionado")) { tocado = null; fundo.post(() -> pedido.add(p)); }
-                return;
             case AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED:
-                if (tem(e, "envio de pedido") && tem(e, "sucesso")) { fundo.post(this::enviou); return; }
+                if (tem(e, "envio de pedido") && tem(e, "sucesso")) { String m = mesa; fundo.post(() -> enviou(m)); return; } // a mesa deste instante: quem é rápido já vai começar outra
                 espera = TELA_NOVA;
                 telaNova = true;
                 break;
             case AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED:
-                if (qual == Regras.Qual.NUMERO && SystemClock.uptimeMillis() > pausaAte) { // quem digita rápido sai da tela antes da leitura: pega "Mesa 22" na hora
+                if ((qual == Regras.Qual.NUMERO || qual == Regras.Qual.OUTRA) && (qual == Regras.Qual.NUMERO || (e.getContentChangeTypes() & AccessibilityEvent.CONTENT_CHANGE_TYPE_TEXT) != 0) && SystemClock.uptimeMillis() > pausaAte) { // quem digita rápido sai da tela antes da leitura: pega "Mesa 22" na hora
                     AccessibilityNodeInfo n = e.getSource();
-                    String m = n == null || n.getText() == null ? null : Regras.mesaSozinha(n.getText().toString());
-                    if (m != null) mesa = m;
+                    String m = qual == Regras.Qual.NUMERO ? mesaDentro(n, 0) : n == null || n.getText() == null ? null : Regras.mesaSozinha(n.getText().toString());
+                    if (m != null) { mesa = m; viuMesa = SystemClock.uptimeMillis(); }
                 }
+                break;
+            case AccessibilityEvent.TYPE_VIEW_SCROLLED:
+                if (qual == Regras.Qual.PRODUTOS) return; // rolar o cardápio não traz nada: menos trabalho para o aplicativo de pedidos
                 break;
             default:
         }
+        marca(espera, telaNova);
+    }
+
+    /** Marca a leitura. Uma tela nova nunca espera mais por causa dos avisos que vêm logo depois dela. */
+    private synchronized void marca(int espera, boolean telaNova) {
         long a = SystemClock.uptimeMillis();
+        if (telaNova) ligeiras = 2;
+        long quando = Math.max(a + espera, Math.max(ligeiras > 0 ? proximaTela : proxima, pausaAte));
+        if (marcada != 0 && marcada <= quando) return; // já vai ler antes disso
         fundo.removeCallbacks(le);
-        if (esperandoDesde == 0) esperandoDesde = a;
-        long quando = Math.min(a + espera, esperandoDesde + 700); // tela que não para de mexer não adia a leitura para sempre
-        fundo.postAtTime(le, Math.max(quando, Math.max(telaNova ? proximaTela : proxima, pausaAte)));
+        marcada = quando;
+        fundo.postAtTime(le, quando);
     }
 
     /** Conta ou Mapa de mesas, a mesa, "+" e a senha: é outro jeito de começar um pedido, sem digitar o número. */
@@ -121,8 +135,10 @@ public class Leitor extends AccessibilityService {
         mesa = m;
         tocouEm = SystemClock.uptimeMillis();
         pedindo = false;
-        fundo.post(pedido::clear); // itens de um pedido abandonado não passam para esta mesa
+        fundo.post(this::limpa); // itens de um pedido abandonado não passam para esta mesa
     }
+
+    private void limpa() { pedido.clear(); tocados.clear(); inteiro = false; }
 
     private static String mesaDentro(AccessibilityNodeInfo n, int fundura) {
         if (n == null || fundura > 4) return null;
@@ -134,7 +150,7 @@ public class Leitor extends AccessibilityService {
     private final Runnable le = this::leia;
 
     /** A pessoa tocou no relógio: lê já, mesmo que o Android não tenha avisado que a tela mudou. */
-    void leiaJa() { if (fundo != null && !app.isEmpty() && SystemClock.uptimeMillis() > pausaAte) { fundo.removeCallbacks(le); fundo.post(le); } }
+    void leiaJa() { if (fundo != null && !app.isEmpty() && SystemClock.uptimeMillis() > pausaAte) { fundo.post(le); } }
 
     /** O que dizer quando a leitura não está funcionando; vazio se está tudo certo. */
     static String parada(Context c) {
@@ -144,26 +160,27 @@ public class Leitor extends AccessibilityService {
     }
 
     /** O pedido foi aceito: a hora de agora vale para todos os itens. */
-    private void enviou() {
-        if (pedido.isEmpty()) return;
+    private void enviou(String m) {
+        long a = SystemClock.uptimeMillis();
         List<String> l = new ArrayList<>(pedido);
-        String m = mesa;
-        pedido.clear();
-        pedindo = false;
-        mesa = "";
+        if (!inteiro) for (String p : tocados) { boolean ja = false; for (String x : l) ja |= Regras.mesmoPrato(x, p); if (!ja) l.add(p); }
+        if (l.isEmpty() && a - enviouEm < 5000) return; // o mesmo "Sucesso", visto de novo
+        enviouEm = a;
+        limpa();
+        if (mesa.equals(m)) { mesa = ""; pedindo = false; }
         tela.post(() -> { Memoria.lancou(this, m, l); if (Servico.agora != null) Servico.agora.redesenha(); });
     }
 
     private void leia() {
         long comeco = SystemClock.uptimeMillis();
-        fundo.removeCallbacks(le);
-        esperandoDesde = 0;
+        synchronized (this) { fundo.removeCallbacks(le); marcada = 0; if (ligeiras > 0) ligeiras--; }
         Regras.Tela t = new Regras.Tela();
         String bruto = null;
         try {
             for (AccessibilityWindowInfo w : getWindows()) { // da janela de cima para a de baixo
                 if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
-                AccessibilityNodeInfo r = w.getRoot();
+                // do Android 13 em diante, pede vários pedaços da tela de uma vez: menos idas e vindas
+                AccessibilityNodeInfo r = Build.VERSION.SDK_INT >= 33 ? w.getRoot(AccessibilityNodeInfo.FLAG_PREFETCH_DESCENDANTS_HYBRID) : w.getRoot();
                 if (r == null || r.getPackageName() == null || !app.contentEquals(r.getPackageName())) continue;
                 List<Regras.Pedaco> l = new ArrayList<>();
                 int[] conta = {TETO, 0};
@@ -171,17 +188,18 @@ public class Leitor extends AccessibilityService {
                 if (l.isEmpty()) continue;
                 Regras.Qual q = Regras.qual(l);
                 if (q == Regras.Qual.ABERTAS && qual != q) { abertas.clear(); abertasDesde = Memoria.agora(); }
+                boolean outra = qual != q;
                 qual = q;
-                if (q == Regras.Qual.SENHA) { pedindo = true; break; }
+                if (q == Regras.Qual.SENHA) { if (!pedindo) limpa(); pedindo = true; break; } // o pedido começa aqui
                 bruto = texto(l);
                 Memoria.lidoEm = Memoria.agora();
                 List<String> ms = Regras.mesas(l);
-                if (q == Regras.Qual.ENVIADO) enviou();
-                else if (q == Regras.Qual.NUMERO) { pedido.clear(); pedindo = false; mesa = ms.isEmpty() ? "" : ms.get(0); } // começa um pedido novo
+                if (q == Regras.Qual.ENVIADO) { if (outra) enviou(mesa); }
+                else if (q == Regras.Qual.NUMERO) { limpa(); pedindo = false; if (viuMesa < comeco) mesa = ms.isEmpty() ? "" : ms.get(0); } // começa um pedido novo
                 else if (q == Regras.Qual.ITENS) {
                     List<String> i = Regras.itensDoPedido(l, Memoria.agora());
-                    if (!i.isEmpty() && conta[1] <= i.size()) { pedido.clear(); pedido.addAll(i); } // lista inteira na tela: ela é a certa
-                    else for (String n : i) if (!pedido.contains(n)) pedido.add(n);
+                    if (!i.isEmpty() && conta[1] <= Regras.quantidades(l)) { pedido.clear(); pedido.addAll(i); inteiro = true; } // lista inteira na tela: ela é a certa
+                    else { inteiro = false; for (String n : i) if (!pedido.contains(n)) pedido.add(n); }
                 } else if (q == Regras.Qual.ABERTAS) {
                     abertas.addAll(ms);
                     List<String> todas = new ArrayList<>(abertas);
@@ -198,7 +216,7 @@ public class Leitor extends AccessibilityService {
         long gasto = SystemClock.uptimeMillis() - comeco;
         // descansa pelo menos 3 vezes o que leu; mais que isso, a tela Itens passa sem ser vista e o pedido se perde
         proxima = SystemClock.uptimeMillis() + Math.max(INTERVALO, Math.min(3000, gasto * 3));
-        proximaTela = SystemClock.uptimeMillis() + Math.max(150, gasto);
+        proximaTela = SystemClock.uptimeMillis() + Math.max(80, gasto);
         android.util.Log.i("RELOGIO", qual + " " + gasto + " ms"); // só o tipo da tela e a demora, nunca o conteúdo
         lentas = gasto > LENTO ? lentas + 1 : 0;
         if (lentas >= 3) { pausaAte = SystemClock.uptimeMillis() + PAUSA; lentas = 0; } // o aplicativo está travando: deixa ele respirar
@@ -217,7 +235,7 @@ public class Leitor extends AccessibilityService {
             if (tem || !Memoria.tela.isEmpty()) { Memoria.recebe(this, pronta); if (Servico.agora != null) Servico.agora.analisa(); }
         });
         tinhaItens = tem;
-        if (tem) fundo.postAtTime(le, Math.max(SystemClock.uptimeMillis() + CONFERE, Math.max(proxima, pausaAte))); // sair do aplicativo não gera aviso: confere de tempos em tempos
+        if (tem) synchronized (this) { if (marcada == 0) { marcada = Math.max(SystemClock.uptimeMillis() + CONFERE, Math.max(proxima, pausaAte)); fundo.postAtTime(le, marcada); } } // sair do aplicativo não gera aviso: confere de tempos em tempos
     }
 
     private static String texto(List<Regras.Pedaco> l) {
