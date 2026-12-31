@@ -241,6 +241,30 @@ final class Regras {
         return r;
     }
 
+    /**
+     * A mesa pela ordem dos toques: PEDIDO, os números e AVANÇAR. Não depende de ler a tela a tempo.
+     * Só junta entre PEDIDO e AVANÇAR, então a senha, que vem depois, fica de fora; com 4 números ou qualquer outro toque, esquece tudo.
+     */
+    static final class Teclas {
+        private String n; // null: não está juntando
+        void para() { n = null; }
+        /** Devolve a mesa quando a pessoa toca em AVANÇAR; nos outros toques, null. */
+        String toque(String texto) {
+            String s = simples(texto);
+            if (s.equals("pedido")) { n = ""; return null; }
+            if (n == null) return null;
+            if (s.matches("\\d")) { n = n.length() == 3 ? null : n + s; return null; }
+            if (s.equals("<<<")) { if (!n.isEmpty()) n = n.substring(0, n.length() - 1); return null; }
+            String r = s.equals("avancar") && (praca(n) > 0 || n.length() == 3) ? n : null;
+            n = null;
+            return r;
+        }
+    }
+
+    /** Quantas linhas "1,000" aparecem na tela Itens, contando o que não é prato nem bebida. */
+    static int quantidades(List<Pedaco> l) { int n = 0; for (Pedaco p : l) if (QUANTAS.matcher(p.texto).find()) n++; return n; }
+    private static final Pattern QUANTAS = Pattern.compile("^\\s*\\d+,\\d{3}\\b");
+
     static boolean temPreco(String s) { return PRECO.matcher(s).find(); }
 
     /* ---------- salão ---------- */
@@ -302,6 +326,11 @@ final class Regras {
     static final int VERDE = 0, AMARELO = 1, VERMELHO = 2;
     static final int ANTES = 10; // minutos antes do limite em que o prato fica amarelo
     static int cor(long min, int limite) { return min >= limite ? VERMELHO : min >= limite - ANTES ? AMARELO : VERDE; }
+    /** A ordem da lista: vermelhos em cima, depois os amarelos, os brancos embaixo; em cada cor, o mais apertado primeiro. */
+    static Comparator<Item> urgencia(LocalDateTime a) {
+        return Comparator.comparingInt((Item i) -> { int q = cor(i.minutos(a), limite(i)); return q == VERMELHO ? 0 : q == AMARELO ? 1 : 2; })
+                .thenComparingLong(i -> limite(i) - i.minutos(a)).thenComparing(i -> i.hora);
+    }
     static String tempo(long m) { return m < 60 ? m + " min" : m / 60 + "h" + String.format("%02d", m % 60); }
     static String limite(int m) { return m == 60 ? "1 hora" : tempo(m); }
     /** O que dizer do prato, em poucas palavras. */

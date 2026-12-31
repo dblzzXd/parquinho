@@ -34,6 +34,7 @@ lanca() { # o pedido inteiro, como no vídeo
   toca digito; toca digito; toca entrar; sleep 2; toca grupo; sleep 1; toca produto; sleep 2
   toca finalizar; toca enviar; sleep 3
 }
+adb shell settings put global hide_error_dialogs 1 # aviso de sistema lento não pode cobrir a tela
 if [ -f antiga/relogio.apk ]; then
   adb install antiga/relogio.apk
   if adb install -r relogio.apk; then echo "OK instala por cima da versão publicada"; else echo "AVISO: assinatura diferente, precisa desinstalar a antiga"; adb uninstall $P; fi
@@ -53,7 +54,6 @@ adb shell input text senha-de-teste; adb shell input keyevent BACK; sleep 1
 clica 'text="Juntar com os outros tablets"'; naTela "Junto com os outros tablets"; foto 1b-junto; echo "OK juntou"
 adb shell settings put secure enabled_accessibility_services $P/$P.Leitor; adb shell settings put secure accessibility_enabled 1; sleep 3
 adb shell am start -W -n $P/.MainActivity; sleep 2; foto 2-analista-ligado
-adb shell settings put global hide_error_dialogs 1 # aviso de sistema lento não pode cobrir a tela
 for i in 1 2 3 4 5; do adb root || true; sleep 4; adb wait-for-device; if [ "$(adb shell id -u | tr -d '\r')" = 0 ]; then break; fi; done
  adb shell settings put global auto_time 0
 adb shell am start -W -n app.amado.falso/.Tela; sleep 5
@@ -112,6 +112,12 @@ adb shell input keyevent BACK; sleep 2; guardado > salao.txt; grep ">10" salao.t
 grep -q ">10.*File a parmegiana p/3" salao.txt; echo "OK leu o pedido lançado pelo mapa de mesas, na mesa 10"
 if grep -q ">10.*Picanha" salao.txt; then echo "ERRO item do pedido abandonado foi para a mesa 10"; exit 1; fi; echo "OK pedido abandonado não passa para outra mesa"
 
+# lista cheia: vermelhos em cima, amarelos, brancos; e sempre abre no começo, mesmo depois de alguém rolar
+python3 $B cheio "$(adb shell date +%s | tr -d '\r')"; for i in $(seq 1 12); do if guardado | grep -q "Paella"; then break; fi; sleep 4; done; guardado | grep -q "Paella"; sleep 22
+abre() { set -- $(quadro "Relogio na tela"); adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)); sleep 2; }
+abre; foto 16-lista-cheia; set -- $(quadro "Analista dos pratos"); adb shell input swipe $((($1+$3)/2)) $(($4-150)) $((($1+$3)/2)) $(($2+350)) 400; sleep 2; foto 16b-rolada
+abre; abre; foto 16c-abriu-de-novo; visivel "Analista dos pratos"; abre
+
 # o app reinicia e a internet cai: o pedido espera e vai depois
 adb shell kill $(adb shell pidof $P | tr -d '\r'); sleep 3; adb shell am start -W -n $P/.MainActivity; sleep 8
 adb shell cmd connectivity airplane-mode enable; sleep 4
@@ -122,3 +128,17 @@ adb shell cmd connectivity airplane-mode disable
 for i in $(seq 1 25); do if ! adb shell cat /data/data/$P/shared_prefs/rede.xml | grep -q Picanha; then break; fi; sleep 5; done
 N=$(python3 $B campos | cut -d' ' -f1); [ "$N" -ge 6 ]; echo "OK a fila foi embora quando a internet voltou ($N registros)"
 if adb logcat -d | grep -A3 "FATAL EXCEPTION" | grep -q $P; then echo "o app caiu"; adb logcat -d | grep -A25 "FATAL EXCEPTION"; exit 1; fi
+
+# dedos rápidos. Num vídeo do restaurante, quem lança rápido leva 130 milésimos entre um toque e outro
+ruim=0
+corre() { # nome, mesas, intervalo, avisa a troca de tela
+  adb logcat -c; adb shell am start -W -S -n app.amado.falso/.Tela --es mesas "$2" --ei passo $3 --ez janelas $4 > /dev/null
+  for i in $(seq 1 60); do if adb logcat -d -s FALSO | grep -q "acabou="; then break; fi; sleep 1; done; sleep 3; guardado > salao.txt
+  t=0; q=0; for m in $(echo "$2" | tr , ' '); do for p in "Moqueca de polvo p/2" "File ao funghi p/3" "Lasanha de camarao"; do t=$((t+1)); if grep -q ">$m&#9;$p" salao.txt; then q=$((q+1)); fi; done; done
+  echo "RAPIDO $1, $3 ms: $q de $t pratos na mesa certa"; echo "RAPIDO demora: $(adb logcat -d -s RELOGIO | grep -oE '[A-Z]+ [0-9]+ ms' | sort | uniq -c | sort -rn | head -12 | tr -s ' ' | tr '\n' ';')"
+  if [ $3 -ge 130 ] && [ $q -lt $t ]; then ruim=1; fi
+}
+corre "com janelas" 31,32,33 300 true; corre "com janelas" 27,28,29 130 true; corre "com janelas" 36,37,39 80 true
+corre "sem janelas" 40,42,43 300 false; corre "sem janelas" 15,16,17 130 false; corre "sem janelas" 18,19,20 80 false
+grep -E ">(\?|)&#9;" salao.txt || true
+[ $ruim = 0 ]; echo "OK lê quem lança rápido"

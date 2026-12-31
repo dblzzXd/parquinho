@@ -142,7 +142,7 @@ final class Memoria {
     static void lancou(Context c, String m, List<String> nomes) {
         carrega(c);
         LocalDateTime a = agora().truncatedTo(ChronoUnit.MINUTES);
-        ultimos.addFirst(String.format("%02d:%02d", a.getHour(), a.getMinute()) + "  Mesa " + (m.isEmpty() ? "?" : m) + ": " + String.join(", ", nomes));
+        ultimos.addFirst(String.format("%02d:%02d", a.getHour(), a.getMinute()) + "  Mesa " + (m.isEmpty() ? "?" : m) + ": " + (nomes.isEmpty() ? "enviado, mas não deu tempo de ler os pratos" : String.join(", ", nomes)));
         while (ultimos.size() > 8) ultimos.removeLast();
         if (!Regras.salao(m)) return;
         for (String n : nomes) anota(c, new Regras.Item(m, n, a, false), true);
@@ -171,13 +171,13 @@ final class Memoria {
         for (Regras.Item i : l) if (Ajustes.fora(c, i.nome)) r.putIfAbsent(Regras.simples(i.nome), i);
         return new ArrayList<>(r.values());
     }
-    /** Todos os pratos lembrados, do mais atrasado para o que tem mais folga. */
+    /** Todos os pratos lembrados, na ordem da lista. */
     static List<Regras.Item> pratos(Context c) {
         carrega(c);
         LocalDateTime a = agora();
         List<Regras.Item> r = new ArrayList<>();
         for (Regras.Item i : vistos.values()) if (!Ajustes.fora(c, i.nome) && i.minutos(a) <= Regras.limite(i) + SOME) r.add(i);
-        r.sort(Comparator.comparing((Regras.Item i) -> Regras.limite(i) - i.minutos(a)));
+        r.sort(Regras.urgencia(a));
         return r;
     }
 

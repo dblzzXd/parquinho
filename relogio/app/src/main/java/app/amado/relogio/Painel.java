@@ -16,7 +16,6 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 
 /** A janelinha do analista: uma linha por prato. Branca no tempo, amarela perto do limite, vermelha quando passou. Fica embaixo e pode ser arrastada pelo título. */
@@ -29,6 +28,7 @@ final class Painel {
     private final TextView titulo, resumo;
     private boolean aberto, verFora;
     private String assinatura = "", tocado = "";
+    private int vermelhos;
 
     Painel(Context c) {
         this.c = c;
@@ -122,7 +122,7 @@ final class Painel {
     void mostraMesa() {
         LocalDateTime a = Memoria.agora();
         List<Regras.Item> l = Memoria.daTela(c);
-        l.sort(Comparator.comparing((Regras.Item i) -> Regras.limite(i) - i.minutos(a)));
+        l.sort(Regras.urgencia(a));
         monta(Memoria.lugar(Memoria.mesa), "", l, Memoria.foraDaConta(c));
     }
 
@@ -156,6 +156,10 @@ final class Painel {
                 lista.addView(l, abaixo(dp(8)));
             }
         }
+        int v = 0;
+        for (Regras.Item i : itens) if (Regras.cor(i.minutos(a), Regras.limite(i)) == Regras.VERMELHO) v++;
+        if (!aberto || v > vermelhos) { rolo.scrollTo(0, 0); rolo.post(() -> rolo.scrollTo(0, 0)); } // ao abrir, ou se mais um atrasou, mostra o começo
+        vermelhos = v;
         lugar.width = largura();
         if (aberto) wm.updateViewLayout(caixa, lugar);
         else { wm.addView(caixa, lugar); aberto = true; }
