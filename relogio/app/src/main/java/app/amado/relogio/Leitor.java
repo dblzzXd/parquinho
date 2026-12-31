@@ -34,7 +34,8 @@ public class Leitor extends AccessibilityService {
     private volatile Regras.Qual qual = Regras.Qual.OUTRA;
     private volatile String mesa = "";
     private volatile boolean pedindo; // passou pela senha: há um pedido em andamento para esta mesa
-    private volatile long proxima, proximaTela, tocouEm, viuMesa;
+    private volatile long proxima, proximaTela, tocouEm, viuMesa, avancou;
+    private final Regras.Teclas teclas = new Regras.Teclas();
     private volatile int ligeiras; // leituras com descanso curto que ainda pode fazer nesta tela
     private long marcada; // quando está marcada a próxima leitura; 0 se nenhuma
     private final java.util.Set<String> abertas = new java.util.LinkedHashSet<>(); // só na linha de leitura
@@ -81,6 +82,12 @@ public class Leitor extends AccessibilityService {
         switch (e.getEventType()) {
             case AccessibilityEvent.TYPE_VIEW_CLICKED:
                 boolean senha = qual == Regras.Qual.SENHA; // só procura preço, que tecla de senha não tem: quem é rápido já pode estar tocando no produto
+                if (senha) teclas.para();
+                else if (!e.getText().isEmpty()) {
+                    String um = String.valueOf(e.getText().get(0)), m = teclas.toque(um);
+                    if (m != null) { mesa = m; viuMesa = avancou = SystemClock.uptimeMillis(); }
+                    if (Regras.simples(um).equals("pedido")) { pedindo = false; mesa = ""; fundo.post(this::limpa); }
+                }
                 String produto = null;
                 boolean preco = false;
                 for (CharSequence t : e.getText()) {
@@ -108,7 +115,7 @@ public class Leitor extends AccessibilityService {
                 // quem digita rápido sai da tela antes da leitura: pega "Mesa 22" na hora em que o texto muda
                 if (qual != Regras.Qual.SENHA && qual != Regras.Qual.ABERTAS && (qual == Regras.Qual.NUMERO || (e.getContentChangeTypes() & AccessibilityEvent.CONTENT_CHANGE_TYPE_TEXT) != 0) && SystemClock.uptimeMillis() > pausaAte) {
                     String m = mesaDentro(e.getSource(), new int[]{40});
-                    if (m != null) { mesa = m; viuMesa = SystemClock.uptimeMillis(); }
+                    if (m != null && SystemClock.uptimeMillis() - avancou > 500) { mesa = m; viuMesa = SystemClock.uptimeMillis(); }
                 }
                 break;
             case AccessibilityEvent.TYPE_VIEW_SCROLLED:

@@ -241,6 +241,26 @@ final class Regras {
         return r;
     }
 
+    /**
+     * A mesa pela ordem dos toques: PEDIDO, os números e AVANÇAR. Não depende de ler a tela a tempo.
+     * Só junta entre PEDIDO e AVANÇAR, então a senha, que vem depois, fica de fora; com 4 números ou qualquer outro toque, esquece tudo.
+     */
+    static final class Teclas {
+        private String n; // null: não está juntando
+        void para() { n = null; }
+        /** Devolve a mesa quando a pessoa toca em AVANÇAR; nos outros toques, null. */
+        String toque(String texto) {
+            String s = simples(texto);
+            if (s.equals("pedido")) { n = ""; return null; }
+            if (n == null) return null;
+            if (s.matches("\\d")) { n = n.length() == 3 ? null : n + s; return null; }
+            if (s.equals("<<<")) { if (!n.isEmpty()) n = n.substring(0, n.length() - 1); return null; }
+            String r = s.equals("avancar") && (praca(n) > 0 || n.length() == 3) ? n : null;
+            n = null;
+            return r;
+        }
+    }
+
     /** Quantas linhas "1,000" aparecem na tela Itens, contando o que não é prato nem bebida. */
     static int quantidades(List<Pedaco> l) { int n = 0; for (Pedaco p : l) if (QUANTAS.matcher(p.texto).find()) n++; return n; }
     private static final Pattern QUANTAS = Pattern.compile("^\\s*\\d+,\\d{3}\\b");
