@@ -4,6 +4,7 @@ on:
     branches: [main, relogio-na-tela]
     paths: ["relogio/**", ".github/workflows/relogio.yml"]
   workflow_dispatch:
+    inputs: { api: { description: "Versão do Android simulado", default: "34" } }
 permissions: { contents: write }
 jobs:
   apk:
@@ -46,16 +47,16 @@ jobs:
       - name: Testar num Android simulado
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ inputs.api || 34 }}
           arch: x86_64
           target: google_apis
           profile: pixel_tablet
           script: bash relogio/fluxo/teste.sh
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: telas, path: "*.png" }
+        with: { name: "telas-${{ inputs.api || 34 }}", path: "*.png" }
       - name: Guardar os prints no ramo de teste
-        if: always() && github.ref != 'refs/heads/main'
+        if: always() && github.ref != 'refs/heads/main' && (inputs.api || '34') == '34'
         run: |
           mkdir -p relogio/telas && mogrify -resize 1000x -format jpg *.png 2>/dev/null || (sudo apt-get install -y -q imagemagick && mogrify -resize 1000x -format jpg *.png)
           mv *.jpg relogio/telas/ && git config user.name robo && git config user.email robo@users.noreply.github.com
