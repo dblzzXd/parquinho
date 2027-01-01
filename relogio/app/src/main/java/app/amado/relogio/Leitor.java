@@ -222,7 +222,7 @@ public class Leitor extends AccessibilityService {
     private void lembra() { fundo.removeCallbacks(lembrete); fundo.post(lembrete); }
     private android.content.SharedPreferences pasta() { return getSharedPreferences("pedido", MODE_PRIVATE); }
     private void guardaPedido() {
-        android.content.SharedPreferences.Editor e = pasta().edit().putLong("quando", System.currentTimeMillis()).putString("mesa", digitando ? "" : mesa) // fechado com "1" de "12" digitado: melhor "Mesa ?" do que a mesa errada
+        android.content.SharedPreferences.Editor e = pasta().edit().putLong("quando", System.currentTimeMillis()).putString("mesa", digitando && mesa.length() == 1 ? Regras.pista(mesa) : mesa) // fechado com "2" de "22" digitado: melhor "Mesa ?" do que a mesa errada
                 .putBoolean("pedindo", pedindo).putBoolean("itens", passouItens)
                 .putString("pedido", String.join("\n", pedido)).putString("tocados", String.join("\n", tocados)).remove("envio");
         if (envio != null) e.putString("envio", envio.mesa + "\n" + envio.hora + "\n" + String.join("\n", envio.itens));
@@ -434,7 +434,7 @@ public class Leitor extends AccessibilityService {
                 bruto = texto(l);
                 Memoria.lidoEm = Memoria.agora();
                 List<String> ms = Regras.mesas(l);
-                if (mesa.isEmpty() && ms.size() == 1 && pedindo && (q == Regras.Qual.PRODUTOS || q == Regras.Qual.ITENS || q == Regras.Qual.OUTRA) && poeMesa(ms.get(0), comeco)) passo("mesa pelo título da tela");
+                if ((mesa.isEmpty() || !Regras.pista(mesa).isEmpty()) && ms.size() == 1 && pedindo && (q == Regras.Qual.PRODUTOS || q == Regras.Qual.ITENS || q == Regras.Qual.OUTRA) && poeMesa(ms.get(0), comeco)) passo("mesa pelo título da tela");
                 if (q == Regras.Qual.ENVIADO) { if (outra || envio != null) { boolean certo = false; for (Regras.Pedaco p : l) certo |= Regras.simples(p.texto).startsWith("envio de pedido"); enviou(mesaAntes, comeco, "texto da tela", certo); } }
                 else if (q == Regras.Qual.FALHOU) { if (envio != null) naoFoi(); }
                 else if (q == Regras.Qual.NUMERO) { limpa(); pedindo = false; if (!ms.isEmpty()) { digitando = comeco > avancou; poeMesa(ms.get(0), comeco); } else if (outra) poeMesa("", comeco); } // começa um pedido novo; uma leitura sem número não apaga o que já foi lido

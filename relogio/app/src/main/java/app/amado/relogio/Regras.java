@@ -373,6 +373,25 @@ final class Regras {
     private static final String[] PRACAS = {" 14 12 10 6 7 8 4 2 ", " 26 17 20 18 15 16 19 ", " 36 33 32 31 28 27 29 30 22 24 21 ", " 37 47 40 43 42 44 39 "};
     /** De 1 a 4; 0 se a mesa não está no mapa. */
     static int praca(String mesa) { for (int i = 0; i < 4; i++) if (PRACAS[i].contains(" " + mesa + " ")) return i + 1; return 0; }
+    /** Todas as mesas que a pessoa pode escolher: a lista do salão e as do mapa das praças. */
+    static List<String> todas() {
+        List<String> l = new ArrayList<>(SALAO);
+        for (String p : PRACAS) for (String m : p.trim().split(" ")) if (!l.contains(m)) l.add(m);
+        l.sort(java.util.Comparator.comparingInt(Integer::parseInt));
+        return l;
+    }
+    /** "1" não é mesa, mas há várias que começam com 1: faltou ler o resto. Devolve o começo do número, ou vazio se o número está inteiro. */
+    static String pista(String m) {
+        if (m.length() != 1 || todas().contains(m)) return "";
+        for (String x : todas()) if (x.startsWith(m)) return m;
+        return "";
+    }
+    /** De que mesa deve ser: a única que começa assim e ainda não pediu prato. Vazio se sobra mais de uma, ou nenhuma. */
+    static String deduz(String pista, java.util.Collection<String> jaPediram) {
+        String r = "";
+        if (!pista.isEmpty()) for (String x : todas()) if (x.startsWith(pista) && !jaPediram.contains(x)) { if (!r.isEmpty()) return ""; r = x; }
+        return r;
+    }
     /** Quais praças um tablet mostra: um bit para cada; 0 são todas. Mesa que não está no mapa e "Mesa ?" aparecem sempre, para ninguém perder prato. */
     static boolean naPraca(String mesa, int quais) { int p = praca(mesa); return quais == 0 || p == 0 || (quais >> (p - 1) & 1) == 1; }
     /** A pessoa tocou na praça p (0: todas). Com as quatro marcadas, volta a ser todas. */

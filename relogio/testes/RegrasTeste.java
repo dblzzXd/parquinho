@@ -92,6 +92,9 @@ sim("situação do prato", (Regras.situacao(68, 60) + "/" + Regras.situacao(60, 
                 && igual(Regras.acerto(List.of(novo), List.of(), AGORA, 0, false), 15, 0) && Regras.acerto(List.of(novo), List.of(), AGORA, 17, true) == null
                 && Regras.acerto(List.of(det, det), List.of(lan), AGORA, 0, false) == null && Regras.acerto(List.of(det), List.of(), AGORA, 0, false) == null && Regras.acerto(List.of(det), List.of(lan), AGORA, 0, true) == null);
         sim("33 mesas no salão", Regras.MESAS == 33 && Regras.contaVaga("23") && Regras.contaVaga("47") && !Regras.contaVaga("27") && !Regras.contaVaga("1") && !Regras.contaVaga("101"));
+        sim("número pela metade", Regras.pista("1").equals("1") && Regras.pista("3").equals("3") && Regras.pista("2").isEmpty() && Regras.pista("7").isEmpty() && Regras.pista("12").isEmpty() && Regras.pista("5").isEmpty() && Regras.pista("").isEmpty());
+        sim("deduz a mesa: a única que começa com 1 e ainda não pediu", Regras.deduz("1", List.of("10", "12", "14", "16", "17", "18", "19", "22")).equals("15") && Regras.deduz("1", List.of("10", "12", "14", "16", "17", "18")).isEmpty()
+                && Regras.deduz("1", List.of("10", "12", "14", "15", "16", "17", "18", "19")).isEmpty() && Regras.deduz("", List.of("2")).isEmpty());
         sim("linhas da tela Itens", Regras.quantidades(it1) == 3 && Regras.quantidades(it2) == 3);
         sim("envio com sucesso", Regras.qual(tela("Envio de Pedido", "Sucesso", "OK")) == Regras.Qual.ENVIADO && Regras.qual(tela("Envio de Pedido", "Enviado com sucesso!", "OK")) == Regras.Qual.ENVIADO);
         sim("envio que deu erro ou ainda espera", Regras.qual(tela("Envio de Pedido", "Erro ao conectar", "OK")) == Regras.Qual.FALHOU && Regras.qual(tela("Envio de Pedido", "Não enviado com sucesso", "OK")) == Regras.Qual.FALHOU && Regras.qual(tela("Envio de Pedido", "Aguarde")) == Regras.Qual.OUTRA);

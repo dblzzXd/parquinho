@@ -17,6 +17,7 @@ import android.view.ViewTreeObserver;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.GridLayout;
 import android.widget.TextView;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -37,6 +38,7 @@ final class Painel {
     private boolean aberto, verFora, doSalao;
     private int painelY;
     private String assinatura = "", tocado = "";
+    private LocalDateTime escolhendo; // o pedido sem mesa com as mesas à mostra
     private int vermelhos;
 
     Painel(Context c) {
@@ -147,7 +149,7 @@ final class Painel {
             Ilha r = Servico.agora == null ? null : Servico.agora.ilha();
             if (doSalao && r != null) ilha.volta(r); else ilha.larga();
         }
-        assinatura = ""; verFora = false; tocado = "";
+        assinatura = ""; verFora = false; tocado = ""; escolhendo = null;
     }
     void larga() { aberto = false; ilha.larga(); }
     private void fechaPessoa() {
@@ -174,8 +176,8 @@ final class Painel {
 
     private void monta(boolean salao, String nome, String sub, List<Regras.Item> itens, List<Regras.Item> fora) {
         LocalDateTime a = Memoria.agora();
-        StringBuilder s = new StringBuilder(nome).append(salao ? a.getHour() * 60 + a.getMinute() : 0).append(sub).append(verFora).append(tocado).append(fora.size());
-        for (Regras.Item i : itens) s.append('\n').append(i.chave()).append(i.minutos(a)).append(' ').append(Regras.limite(i));
+        StringBuilder s = new StringBuilder(nome).append(salao ? a.getHour() * 60 + a.getMinute() : 0).append(sub).append(verFora).append(tocado).append(escolhendo).append(fora.size());
+        for (Regras.Item i : itens) s.append('\n').append(Memoria.rotulo(i)).append(i.chave()).append(i.minutos(a)).append(' ').append(Regras.limite(i));
         if (aberto && assinatura.contentEquals(s)) return; // nada mudou: não mexe na rolagem
         assinatura = s.toString();
         if (aberto && salao != doSalao) { aberto = false; ilha.larga(); }
@@ -189,6 +191,9 @@ final class Painel {
         resumo.setText(itens.isEmpty() ? (sub.isEmpty() ? "" : sub + "\n") + "Nenhum prato na lista." : sub);
         resumo.setVisibility(resumo.length() == 0 ? View.GONE : View.VISIBLE);
         lista.removeAllViews();
+        Map<LocalDateTime, Integer> semMesa = new java.util.TreeMap<>();
+        if (salao) for (Regras.Item i : itens) if (i.mesa.isEmpty()) semMesa.merge(i.hora, 1, Integer::sum);
+        for (Map.Entry<LocalDateTime, Integer> e : semMesa.entrySet()) lista.addView(qualMesa(e.getKey(), e.getValue()), abaixo(dp(8)));
         for (Regras.Item i : itens) lista.addView(linha(i, a), abaixo(dp(8)));
         if (!fora.isEmpty()) {
             TextView b = botao(verFora ? "Esconder" : fora.size() + (fora.size() == 1 ? " item fora da conta: ver" : " itens fora da conta: ver"), v -> { verFora = !verFora; redesenha(); });
@@ -212,6 +217,56 @@ final class Painel {
         if (!antes.isEmpty()) desliza(antes);
     }
 
+    /** Pedido lido sem a mesa: o palpite num botão só e, se não for, todas as mesas. */
+    private View qualMesa(LocalDateTime hora, int quantos) {
+        String p = Memoria.palpite(hora), pista = Memoria.pista(hora);
+        boolean abre = hora.equals(escolhendo);
+        LinearLayout l = new LinearLayout(c);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(dp(18), dp(16), dp(18), dp(18));
+        GradientDrawable g = redondo(Color.BLACK, 26);
+        g.setStroke(dp(2), 0xFF6E6E6E);
+        l.setBackground(g);
+        TextView t = texto(21, Color.WHITE, true);
+        t.setText(String.format("De que mesa é o pedido das %02d:%02d?", hora.getHour(), hora.getMinute()));
+        l.addView(t);
+        TextView d = texto(17, CINZA, false);
+        d.setText((quantos == 1 ? "1 prato" : quantos + " pratos") + (pista.isEmpty() ? ". Não deu para ler o número." : ". Só deu para ler o começo: " + pista + "."));
+        d.setPadding(0, dp(5), 0, 0);
+        l.addView(d);
+        LinearLayout b = new LinearLayout(c);
+        if (!p.isEmpty()) {
+            TextView s = botao("É a mesa " + p, v -> disse(hora, p));
+            s.setTextColor(Color.BLACK);
+            s.setBackground(redondo(Color.WHITE, 28));
+            LinearLayout.LayoutParams m = new LinearLayout.LayoutParams(0, -2, 1);
+            m.rightMargin = dp(10);
+            b.addView(s, m);
+        }
+        b.addView(botao(abre ? "Fechar" : p.isEmpty() ? "Escolher a mesa" : "É outra", v -> { escolhendo = abre ? null : hora; redesenha(); }), new LinearLayout.LayoutParams(0, -2, 1));
+        l.addView(b, abaixo(dp(14)));
+        if (abre) {
+            GridLayout q = new GridLayout(c);
+            q.setColumnCount(6);
+            List<String> ms = new ArrayList<>();
+            for (String m : Regras.todas()) if (!pista.isEmpty() && m.startsWith(pista)) ms.add(m); // as que combinam com o que foi lido, primeiro
+            for (String m : Regras.todas()) if (!ms.contains(m)) ms.add(m);
+            for (String m : ms) {
+                TextView x = botao(m, v -> disse(hora, m));
+                x.setTextSize(22);
+                x.setPadding(0, 0, 0, 0);
+                x.setContentDescription("Mesa " + m);
+                GridLayout.LayoutParams k = new GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f));
+                k.width = 0;
+                k.setMargins(dp(4), dp(4), dp(4), dp(4));
+                q.addView(x, k);
+            }
+            l.addView(q, abaixo(dp(12)));
+        }
+        return l;
+    }
+    private void disse(LocalDateTime hora, String m) { escolhendo = null; Memoria.disseMesa(c, hora, m); redesenha(); }
+
     /** Mesa, prato e tempo. Tocar na linha mostra o botão que tira só este prato desta mesa. */
     private View linha(Regras.Item i, LocalDateTime a) {
         long m = i.minutos(a);
@@ -226,7 +281,7 @@ final class Painel {
         mesa.setGravity(Gravity.CENTER);
         mesa.setBackground(redondo(fundo, 22));
         Numero n = new Numero(c, letra, dp(42));
-        n.mostra(i.mesa.isEmpty() ? "?" : i.mesa);
+        n.mostra(Memoria.rotulo(i));
         mesa.addView(n);
         LinearLayout.LayoutParams lm = new LinearLayout.LayoutParams(dp(104), dp(74));
         lm.rightMargin = dp(20);
@@ -238,7 +293,7 @@ final class Painel {
         nome.setText(Regras.naTela(i.nome));
         nome.setMaxLines(2);
         nome.setEllipsize(TextUtils.TruncateAt.END);
-        diz.setText(Regras.situacao(m, lim) + (i.mesa.isEmpty() ? ". Abra a Detalhada da mesa" : ""));
+        diz.setText(Regras.situacao(m, lim) + (i.mesa.isEmpty() ? (doSalao ? ". Diga a mesa no começo da lista" : ". Abra a Detalhada da mesa") : ""));
         diz.setPadding(0, dp(5), 0, 0);
         meio.addView(nome);
         meio.addView(diz);
