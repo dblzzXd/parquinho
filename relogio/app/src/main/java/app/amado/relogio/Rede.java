@@ -258,7 +258,7 @@ final class Rede {
                 if (e.codigo == 401) token = "";
                 problema = !junto(c) ? "" : e.codigo == 403 ? "O banco ainda não liberou os pratos: falta publicar as regras no Firebase." : e.codigo == 429 ? "O limite grátis de hoje acabou. Por enquanto, só os pedidos deste tablet." : "O banco respondeu com erro " + e.codigo + ". Tentando de novo.";
                 espera = e.codigo == 429 ? 600000 : Math.min(espera * 2, 120000);
-            } catch (IOException | JSONException e) { espera = Math.min(espera * 2, 60000); }
+            } catch (IOException | JSONException | RuntimeException e) { espera = Math.min(espera * 2, 60000); } // nada daqui pode derrubar o relógio
             if (!estado(c).equals(antes)) avisa();
             fundo.postDelayed(this, espera);
         }
