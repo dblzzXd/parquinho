@@ -47,6 +47,7 @@ final class Regras {
         int futuro = 0;
         for (Item i : daTela) {
             futuro = Math.max(futuro, (int) Duration.between(agora, i.hora).toMinutes());
+            if (i.mesa.isEmpty()) continue; // sem saber a mesa, compararia com um pedido "Mesa ?" de outra hora
             int aqui = 0, la = 0;
             Item x = null;
             for (Item y : daTela) if (mesmoPrato(y.nome, i.nome)) aqui++;
