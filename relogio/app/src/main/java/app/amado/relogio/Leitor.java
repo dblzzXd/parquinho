@@ -387,6 +387,7 @@ public class Leitor extends AccessibilityService {
     private void enviou(String m, long a, String como, boolean certo) {
         // recado de "Sucesso" sem o título do envio: só vale logo depois da tela Itens; pode ser da conta, com um pedido abandonado na memória
         if (!certo && envio == null && !(passouItens && (saiuItens == 0 || a - saiuItens < 15000))) return;
+        if (envio != null && envio.outro && (passouItens || !pedido.isEmpty())) { fecha(false); provavel = false; enviouEm = 0; } // é a resposta do pedido seguinte: o anterior foi, e este ainda não tinha sido percebido
         if (envio != null) { passo("Sucesso pelo " + como); fecha(true); return; }
         if (provavel) { provavel = false; return; } // é a resposta atrasada de um pedido que já está na lista
         List<String> l = junto();
@@ -443,9 +444,9 @@ public class Leitor extends AccessibilityService {
                     if (!ms.isEmpty()) tela.post(() -> { Memoria.abriuLista(this, todas, total, inteira, desde); if (Servico.agora != null) Servico.agora.redesenha(); });
                 } else if (q == Regras.Qual.OUTRA) {
                     for (Regras.Pedaco p : l) { String x = Regras.simples(p.texto); if (x.startsWith("conectando") || x.startsWith("enviando") || x.startsWith("aguarde")) conectando = true; else if (x.equals("grupos")) passouItens = false; }
-                    if (comeco - ouviu > 3000 && conectando && passouItens && envio == null && comeco - saiuItens < 3000) { passo("Conectando depois de Itens"); espera(mesa); } // não contou o toque em Enviar, mas está enviando
+                    if (comeco - ouviu > 3000 && conectando && passouItens && (envio == null || envio.outro) && comeco - saiuItens < 3000) { passo("Conectando depois de Itens"); espera(mesa); } // não contou o toque em Enviar, mas está enviando
                     // o iMenu volta ao começo sozinho quando envia; quem desiste passa por Grupos
-                    if (comeco - ouviu > 3000 && passouItens && envio == null && comeco - saiuItens < 4000 && Regras.comeco(l)) { passo("voltou ao começo depois de Itens"); espera(mesaAntes); }
+                    if (comeco - ouviu > 3000 && passouItens && (envio == null || envio.outro) && comeco - saiuItens < 4000 && Regras.comeco(l)) { passo("voltou ao começo depois de Itens"); espera(mesaAntes); }
                     t = Regras.entende(l, Memoria.agora());
                 }
                 break; // só a tela que a pessoa está vendo
