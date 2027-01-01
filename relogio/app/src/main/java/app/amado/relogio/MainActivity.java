@@ -3,8 +3,6 @@ package app.amado.relogio;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -224,7 +222,10 @@ public class MainActivity extends Activity {
         String tudo = "Últimos lançamentos:\n" + (Memoria.ultimos.isEmpty() ? "nenhum ainda" : String.join("\n", Memoria.ultimos)) + "\n\nA última leitura levou " + Memoria.gasto + " milésimos de segundo.\n\nÚltima tela lida:\n" + (Memoria.lido.isEmpty() ? "nenhuma ainda" : Memoria.lidoResumo + "\n\n" + Memoria.lido);
         String t = tudo;
         new AlertDialog.Builder(this).setTitle("O que foi lido").setMessage(t).setPositiveButton("Fechar", null)
-                .setNeutralButton("Copiar", (d, i) -> getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("leitura", t))).show();
+                .setNeutralButton("Mandar o diário", (d, i) -> { // a pessoa escolhe para quem; nada sai sozinho
+                    Diario.guarda(this);
+                    startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t + "\n\nDiário:\n" + Diario.tudo(this)), "Mandar o diário"));
+                }).show();
     }
 
     @Override protected void onResume() {

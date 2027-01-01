@@ -145,8 +145,13 @@ final class Memoria {
         ultimos.addFirst(String.format("%02d:%02d", a.getHour(), a.getMinute()) + "  Mesa " + (m.isEmpty() ? "?" : m) + ": " + (nomes.isEmpty() ? "enviado, mas não deu tempo de ler os pratos" : String.join(", ", nomes)));
         while (ultimos.size() > 8) ultimos.removeLast();
         if (!Regras.salao(m)) return;
-        for (String n : nomes) anota(c, new Regras.Item(m, n, a, false), true);
+        int p = 0;
+        for (String n : nomes) { anota(c, new Regras.Item(m, n, a, false), true); if (!Ajustes.fora(c, n)) p++; }
         guarda(c);
+        // confirma na hora: dá para saber se funcionou sem abrir a lista. Só bebida ou entrada não diz nada
+        String onde = m.isEmpty() ? "Mesa ?" : "Mesa " + m;
+        if (nomes.isEmpty()) android.widget.Toast.makeText(c, onde + ": não li os pratos", android.widget.Toast.LENGTH_SHORT).show();
+        else if (p > 0) android.widget.Toast.makeText(c, onde + ": " + p + (p == 1 ? " prato na lista" : " pratos na lista"), android.widget.Toast.LENGTH_SHORT).show();
     }
 
     /** Leitura da Detalhada. */
