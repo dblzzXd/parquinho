@@ -365,7 +365,11 @@ final class Regras {
     static boolean temPreco(String s) { return PRECO.matcher(s).find(); }
 
     /* ---------- salão ---------- */
-    static final int MESAS = 32;
+    /** As mesas do salão, na lista que o dono do app mandou em 01/01/2027. São 33: a 23 existe, mas ainda não se sabe a praça dela. */
+    private static final List<String> SALAO = List.of("2", "4", "6", "7", "8", "10", "12", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "26", "28", "29", "30", "31", "32", "33", "36", "37", "39", "40", "42", "43", "44", "47");
+    static final int MESAS = SALAO.size();
+    /** Só estas ocupam lugar na conta das vagas. Um número de fora da lista, aberto no iMenu, não tira mesa de ninguém. */
+    static boolean contaVaga(String mesa) { return SALAO.contains(mesa); }
     private static final String[] PRACAS = {" 14 12 10 6 7 8 4 2 ", " 26 17 20 18 15 16 19 ", " 36 33 32 31 28 27 29 30 22 24 21 ", " 37 47 40 43 42 44 39 "};
     /** De 1 a 4; 0 se a mesa não está no mapa. */
     static int praca(String mesa) { for (int i = 0; i < 4; i++) if (PRACAS[i].contains(" " + mesa + " ")) return i + 1; return 0; }
