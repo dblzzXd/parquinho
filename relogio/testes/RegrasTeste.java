@@ -86,6 +86,7 @@ sim("situação do prato", (Regras.situacao(68, 60) + "/" + Regras.situacao(60, 
         lan.fonte = Regras.LANCADO;
         Regras.Item semM = new Regras.Item("", lan.nome, lan.hora, false), detM = new Regras.Item("", det.nome, det.hora, false);
         semM.fonte = Regras.LANCADO;
+        sim("prato que já está numa mesa", Regras.emOutraMesa(List.of(lan), semM) && !Regras.emOutraMesa(List.of(lan), detM) && !Regras.emOutraMesa(List.of(semM), semM));
         sim("servidor adiantado, sem saber a mesa", Regras.acerto(List.of(detM), List.of(semM), AGORA, 0, false) == null);
         sim("servidor adiantado", igual(Regras.acerto(List.of(det), List.of(lan), AGORA, 0, false), 17, 1) && Regras.acerto(List.of(det), List.of(lan), AGORA, 17, true) == null
                 && igual(Regras.acerto(List.of(novo), List.of(), AGORA, 0, false), 15, 0) && Regras.acerto(List.of(novo), List.of(), AGORA, 17, true) == null

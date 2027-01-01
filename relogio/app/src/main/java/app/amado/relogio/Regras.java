@@ -314,6 +314,12 @@ final class Regras {
     /** O recado do envio diz que o pedido não foi. */
     static boolean deuErro(String s) { String c = simples(s); return !c.equals("nao") && ERRO.matcher(c).find(); } // "NÃO" sozinho é um botão
 
+    /** Este prato, visto sem saber a mesa, já está anotado numa mesa com número. */
+    static boolean emOutraMesa(java.util.Collection<Item> l, Item i) {
+        for (Item x : l) if (!x.mesa.isEmpty() && mesmoPrato(x.nome, i.nome) && Math.abs(Duration.between(x.hora, i.hora).toMinutes()) <= 3) return true;
+        return false;
+    }
+
     /** Um prato lançado sem a mesa ("Mesa ?") que é este mesmo, visto agora numa mesa com número; null se não há. */
     static Item semMesa(java.util.Collection<Item> l, Item i) {
         if (i.mesa.isEmpty()) return null;

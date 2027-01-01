@@ -154,6 +154,7 @@ final class Memoria {
 
     private static void anota(Context c, Regras.Item i, boolean novo) {
         Regras.Item velho = igual(i);
+        if (i.mesa.isEmpty() && !novo && Regras.emOutraMesa(vistos.values(), i)) return; // Detalhada lida antes de saber a mesa: o prato já está na lista, na mesa certa
         if (velho == null && !novo) { // estava como "Mesa ?" e a Detalhada mostrou a mesa. Num pedido novo, não: duas mesas podem pedir o mesmo prato
             Regras.Item x = Regras.semMesa(vistos.values(), i);
             if (x != null) {

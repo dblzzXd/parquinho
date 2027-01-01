@@ -114,6 +114,9 @@ public class Leitor extends AccessibilityService {
         return qual == Regras.Qual.NUMERO || SystemClock.uptimeMillis() - ouviu > 3000 || teclas.juntando() || mesa.isEmpty() && (qual == Regras.Qual.OUTRA || qual == Regras.Qual.ENVIADO);
     }
 
+    /** Está em Mesas Abertas: ainda não há mesa escolhida. Não mexe na hora da mesa: o aviso do toque na linha pode estar a caminho, e ele tem de valer. */
+    private synchronized void esqueceMesa() { poeMesa("", mesaEm); }
+
     /** Só vale se for mais novo do que aquilo que definiu a mesa atual. */
     private synchronized boolean poeMesa(String m, long quando) {
         if (quando < mesaEm) { if (!m.equals(mesa)) Diario.poe(this, "chegou tarde: " + (m.isEmpty() ? "sem mesa" : "mesa " + m)); return false; }
@@ -439,7 +442,7 @@ public class Leitor extends AccessibilityService {
                     List<String> todas = new ArrayList<>(abertas);
                     int total = Math.max(conta[1], todas.size());
                     boolean inteira = conta[1] > 0 && todas.size() >= conta[1];
-                    if (!pedindo && comeco - tocouEm > 2500) poeMesa("", comeco);
+                    if (!pedindo && comeco - tocouEm > 2500) esqueceMesa();
                     java.time.LocalDateTime desde = abertasDesde;
                     if (!ms.isEmpty()) tela.post(() -> { Memoria.abriuLista(this, todas, total, inteira, desde); if (Servico.agora != null) Servico.agora.redesenha(); });
                 } else if (q == Regras.Qual.OUTRA) {
