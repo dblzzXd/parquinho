@@ -121,11 +121,11 @@ abre() { set -- $(quadro "Relogio na tela"); adb shell input tap $((($1+$3)/2)) 
 abre; foto 16-lista-cheia; set -- $(quadro "Analista dos pratos"); adb shell input swipe $((($1+$3)/2)) $(($4-150)) $((($1+$3)/2)) $(($2+350)) 400; sleep 2; foto 16b-rolada
 abre; abre; foto 16c-abriu-de-novo; visivel "Analista dos pratos"
 # tirar da lista vale só para aquele prato daquela mesa
-tirados() { guardado | grep -c "&#9;9</string>" || true; }
+tirados() { guardado | grep -c "&#9;9&#9;" || true; }
 N0=$(tirados); for f in 35 45 55 65; do
   set -- $(quadro "Analista dos pratos"); Y=$(($2+($4-$2)*f/100)); adb shell input tap $((($1+$3)/2)) $Y; sleep 2; foto 17-tirar-$f
   adb shell input tap $(($3-160)) $Y; sleep 2; foto 17b-tirou-$f; if [ "$(tirados)" -gt $N0 ]; then break; fi
-done; guardado | grep "&#9;9</string>"; [ "$(tirados)" = $((N0+1)) ]; echo "OK tirar da lista vale só para aquele prato"; abre
+done; guardado | grep "&#9;9&#9;"; [ "$(tirados)" = $((N0+1)) ]; echo "OK tirar da lista vale só para aquele prato"; abre
 # separar por praça: só neste tablet, e só se a pessoa quiser
 adb shell settings put system user_rotation 1; sleep 2; adb shell am start -W -n $P/.MainActivity; sleep 1; for i in 1 2; do adb shell input swipe 800 900 800 2100 300; sleep 1; done
 clica 'content-desc="Praça 2"'; sleep 1; clica 'content-desc="Praça 2"'; sleep 1; clica 'content-desc="Praça 1"'; sleep 1; foto 18-praca-ajustes
@@ -175,6 +175,12 @@ corre "lerdo" 41,44,47 300 "--ez lerdo true"; corre "lerdo sem avisar os toques"
 corre "mesma janela" 18,19,20 300 "--ez uma true"; corre "mesma janela" 24,26,30 130 "--ez uma true"
 # o Android fecha o relógio no meio do pedido, duas vezes: ele continua de onde parou
 corre "fechado no meio" 11,12,14 700 "" "9 20"
+# o servidor do iMenu está 17 min na frente: a Detalhada não pode duplicar o prato nem mudar a hora
+corre "servidor adiantado" 4 700 "--ei adianta 17"
+if [ -z "$SO" ] || echo "servidor adiantado" | grep -qE "$SO"; then
+  sleep 4; guardado > salao.txt; grep "adianto" salao.txt || true; grep -oE ">4&#9;[^<]*" salao.txt || true
+  [ "$(grep -cE ">4&#9;(Moqueca de polvo|File ao funghi|Lasanha de camarao)" salao.txt)" = 3 ] && grep -qE 'name="adianto" value="1[678]"' salao.txt && echo "OK desconta o relógio adiantado do servidor" || { echo "ERRO servidor adiantado"; ruim=1; }
+fi
 # os títulos das telas não aparecem para o app, ou vêm diferentes
 corre "sem títulos" 51,52,53 300 "--ez semTitulo true"; corre "sem títulos e sem os toques" 54,55,56 700 "--ez semTitulo true --ez surdo true"
 corre "lerdo e sem títulos" 65,66,67 300 "--ez semTitulo true --ez lerdo true"

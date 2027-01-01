@@ -26,7 +26,9 @@ public class Tela extends Activity {
     /** Como no iMenu, cada tela é uma janela nova que desliza. Com "uma" tudo acontece na mesma janela. */
     /** calado: o "Sucesso" nunca aparece. falha: o envio dá erro. */
     static boolean uma, surdo, lerdo, calado, falha, semTitulo, peloMapa, rapido;
-    static String aviso = "";
+    static String aviso = "", ultima = "";
+    static int adianta; // minutos que o "servidor" está na frente
+    static ZonedDateTime enviadoEm;
     boolean detalhada;
 
     void ir(String nome) {
@@ -76,6 +78,8 @@ public class Tela extends Activity {
             for (String p : PRODUTOS) { l.add("grupo"); l.add("produto " + p); l.add("quantos"); }
             l.add("finalizar"); l.add("enviar"); if (!calado) l.add("ok");
         }
+        ultima = mesas.substring(mesas.lastIndexOf(',') + 1);
+        if (adianta > 0) { l.add("conta"); l.add("linha"); l.add("detalhada"); } // e abre a Detalhada do que acabou de lançar
         proximo(l, 0, passo, 0);
     }
     static final String[] PRODUTOS = {"P/2 MOQUECA DE POLVO", "P/3 FILE AO FUNGHI", "LASANHA DE CAMARAO"};
@@ -118,7 +122,7 @@ public class Tela extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         android.content.Intent i = getIntent();
-        if (!i.hasExtra("tela")) { uma = i.getBooleanExtra("uma", false); surdo = i.getBooleanExtra("surdo", false); lerdo = i.getBooleanExtra("lerdo", false); calado = i.getBooleanExtra("calado", false); falha = i.getBooleanExtra("falha", false); semTitulo = i.getBooleanExtra("semTitulo", false); rapido = false; }
+        if (!i.hasExtra("tela")) { uma = i.getBooleanExtra("uma", false); surdo = i.getBooleanExtra("surdo", false); lerdo = i.getBooleanExtra("lerdo", false); calado = i.getBooleanExtra("calado", false); falha = i.getBooleanExtra("falha", false); semTitulo = i.getBooleanExtra("semTitulo", false); adianta = i.getIntExtra("adianta", 0); rapido = false; }
         mostra(i.hasExtra("tela") ? i.getStringExtra("tela") : "inicio");
         if (i.hasExtra("mesas")) DEDO.postDelayed(() -> rapido(i.getStringExtra("mesas"), i.getIntExtra("passo", 300)), 2500);
         if (!aviso.isEmpty() && "inicio".equals(i.getStringExtra("tela"))) { aviso = ""; conecta(); }
@@ -201,7 +205,7 @@ public class Tela extends Activity {
             @Override public View getView(int i, View v, ViewGroup g) { return linha(texto(getItem(i)), null, null, texto("R$ 8,00")); }
         });
         c.addView(l, new LinearLayout.LayoutParams(-1, 600));
-        vai(c, "ENVIAR", "enviar", () -> { botoes.remove("ok"); if (uma) { ir("inicio"); conecta(); } else { aviso = "x"; ir("inicio"); } });
+        vai(c, "ENVIAR", "enviar", () -> { enviadoEm = ZonedDateTime.now(ZoneId.of("America/Sao_Paulo")); botoes.remove("ok"); if (uma) { ir("inicio"); conecta(); } else { aviso = "x"; ir("inicio"); } });
         setContentView(c);
     }
 
@@ -221,8 +225,8 @@ public class Tela extends Activity {
         detalhada = false;
         LinearLayout c = coluna("Mesas Abertas");
         ListView l = new ListView(this);
-        l.setAdapter(new ArrayAdapter<String>(this, 0, new String[]{"MESA 7 ( )", "MESA 10 ( )", "MESA 16 (CLIENTE INVENTADO)", "MESA 22 ( )", "MESA 101 ( )"}) {
-            @Override public View getView(int i, View v, ViewGroup g) { TextView t = texto(getItem(i)); t.setPadding(8, 30, 8, 30); if (i == 0) onde("mesa", t); if (i == 1) onde("dez", t); return t; }
+        l.setAdapter(new ArrayAdapter<String>(this, 0, adianta > 0 ? new String[]{"MESA " + ultima} : new String[]{"MESA 7 ( )", "MESA 10 ( )", "MESA 16 (CLIENTE INVENTADO)", "MESA 22 ( )", "MESA 101 ( )"}) {
+            @Override public View getView(int i, View v, ViewGroup g) { TextView t = texto(getItem(i)); t.setPadding(8, 30, 8, 30); if (adianta > 0) { t.setOnClickListener(x -> ir("parcial")); botoes.put("linha", t); } if (i == 0) onde("mesa", t); if (i == 1) onde("dez", t); return t; }
         });
         l.setOnItemClickListener((p, v, i, id) -> ir("parcial"));
         c.addView(l);
@@ -233,7 +237,7 @@ public class Tela extends Activity {
         LinearLayout c = coluna("Parcial");
         for (String[] s : new String[][]{{"Subtotal", "R$ 178,00"}, {"Tx Serviço", "R$ 17,80"}, {"Desconto", "R$ 0,00"}, {"Total", "R$ 195,80"}, {"Total Recebido", "R$ 0,00"}}) c.addView(linha(texto(s[0]), null, null, texto(s[1])));
         ListView l = new ListView(this);
-        l.setAdapter(new ArrayAdapter<Object[]>(this, 0, ITENS) {
+        l.setAdapter(new ArrayAdapter<Object[]>(this, 0, adianta > 0 ? escolhidos.stream().map(e -> new Object[]{"FULANO", (int) -java.time.Duration.between(ZonedDateTime.now(), enviadoEm.plusMinutes(adianta)).toMinutes(), e.substring(0, 5), e.substring(6), "R$ 99,00"}).toArray(Object[][]::new) : ITENS) {
             @Override public View getView(int i, View v, ViewGroup g) {
                 Object[] o = getItem(i);
                 LinearLayout quem = new LinearLayout(Tela.this);
@@ -248,7 +252,7 @@ public class Tela extends Activity {
             Button x = new Button(this);
             x.setText(s);
             if (s.equals("VOLTAR")) { x.setOnClickListener(v -> ir("mesas")); onde("voltar", x); }
-            if (s.endsWith("ADA")) { x.setOnClickListener(v -> { detalhada = !detalhada; parcial(); }); onde("detalhada", x); }
+            if (s.endsWith("ADA")) { x.setOnClickListener(v -> { detalhada = !detalhada; parcial(); }); botoes.put("detalhada", x); onde("detalhada", x); }
             if (s.equals("+")) { x.setOnClickListener(v -> { peloMapa = true; ir("senha"); }); onde("mais", x); }
             r.addView(x, new LinearLayout.LayoutParams(0, -2, 1));
         }

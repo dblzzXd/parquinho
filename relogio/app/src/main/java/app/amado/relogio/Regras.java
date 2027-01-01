@@ -28,10 +28,38 @@ final class Regras {
     static final class Item {
         final String mesa, nome; final LocalDateTime hora; final boolean saiu;
         int base; // tempo de prato que valia quando o item apareceu: 40, 60 ou 90
+        char fonte = DETALHADA; // de onde veio a hora
         Item(String m, String n, LocalDateTime h, boolean s) { mesa = m; nome = n; hora = h; saiu = s; }
         String chave() { return mesa + "|" + simples(nome) + "|" + hora; }
         long minutos(LocalDateTime agora) { return Math.max(0, Duration.between(hora, agora).toMinutes()); }
         String relogio() { return String.format("%02d:%02d", hora.getHour(), hora.getMinute()); }
+    }
+    /** LANCADO: a hora em que este tablet enviou, a única certa. DETALHADA: a hora do servidor do iMenu, já acertada. REDE: veio de outro tablet. */
+    static final char LANCADO = 'L', DETALHADA = 'D', REDE = 'R';
+    /** O relógio do servidor pode estar adiantado: em 30/12/2026 estava uns 17 min na frente. */
+    static final int ADIANTE = 60;
+    /**
+     * Quantos minutos o servidor está na frente do tablet. Compara um prato lançado aqui com a hora dele na Detalhada; só vale se ele aparece uma vez só de cada lado.
+     * Sem isso, uma hora no futuro já mostra que ele está pelo menos tanto na frente. Devolve {minutos, 1 se foi por comparação}; null: nada a aprender. Depois de saber, só muda com duas comparações iguais.
+     */
+    static int[] acerto(List<Item> daTela, java.util.Collection<Item> vistos, LocalDateTime agora, int atual, boolean sabe) {
+        List<Integer> l = new ArrayList<>();
+        int futuro = 0;
+        for (Item i : daTela) {
+            futuro = Math.max(futuro, (int) Duration.between(agora, i.hora).toMinutes());
+            int aqui = 0, la = 0;
+            Item x = null;
+            for (Item y : daTela) if (mesmoPrato(y.nome, i.nome)) aqui++;
+            for (Item y : vistos) if (y.mesa.equals(i.mesa) && mesmoPrato(y.nome, i.nome) && y.fonte != DETALHADA) { la++; x = y; }
+            if (aqui != 1 || la != 1 || x.fonte == REDE && sabe) continue;
+            int d = (int) Duration.between(x.hora, i.hora).toMinutes();
+            if (Math.abs(d) <= 90) l.add(d);
+        }
+        if (l.isEmpty()) return futuro > atual + 1 ? new int[]{futuro, 0} : null;
+        l.sort(null);
+        int r = l.get(l.size() / 2), iguais = 0;
+        for (int x : l) if (Math.abs(x - r) <= 1) iguais++;
+        return sabe && (Math.abs(r - atual) <= 1 || iguais < 2) ? null : new int[]{r, 1};
     }
     static final class Tela { String mesa = ""; final List<Item> itens = new ArrayList<>(); }
 
@@ -54,7 +82,9 @@ final class Regras {
         int horas;
     }
 
-    static LocalDateTime hora(String s, LocalDateTime agora) {
+    static LocalDateTime hora(String s, LocalDateTime agora) { return hora(s, agora, 3); }
+    /** adiante: quantos minutos no futuro ainda valem. */
+    private static LocalDateTime hora(String s, LocalDateTime agora, int adiante) {
         Matcher m = HORA.matcher(s);
         while (m.find()) {
             int h = Integer.parseInt(m.group(1) != null ? m.group(1) : m.group(3)), min = Integer.parseInt(m.group(2) != null ? m.group(2) : m.group(4));
@@ -64,9 +94,10 @@ final class Regras {
                 int ano = d.group(3) == null ? agora.getYear() : Integer.parseInt(d.group(3)) % 100 + 2000;
                 t = t.withDayOfMonth(1).withYear(ano).withMonth(Integer.parseInt(d.group(2))).withDayOfMonth(Integer.parseInt(d.group(1)));
             } catch (RuntimeException e) { /* não era data */ }
-            else if (t.isAfter(agora.plusMinutes(3))) t = t.minusDays(1); // lançado antes da meia-noite
+            else if (t.isAfter(agora.plusMinutes(adiante))) t = t.minusDays(1); // lançado antes da meia-noite
+            else if (t.isBefore(agora.minusMinutes(24 * 60 - adiante))) t = t.plusDays(1); // o servidor já virou o dia
             long atras = Duration.between(t, agora).toMinutes();
-            if (atras >= -3 && atras <= MAXIMO) return t;
+            if (atras >= -adiante && atras <= MAXIMO) return t;
         }
         return null;
     }
@@ -190,7 +221,7 @@ final class Regras {
                 if (p.x0 >= q.x0 && nome(p.texto, false) != null && longe * 2 <= alto && (nome == null || p.x0 < nome.x0)) nome = p;
                 if (p.x0 < q.x0 && HORA.matcher(p.texto).find() && (hora == null || longe < Math.abs(hora.y0 + hora.y1 - q.y0 - q.y1) / 2)) hora = p;
             }
-            LocalDateTime h = hora == null ? null : hora(hora.texto, agora);
+            LocalDateTime h = hora == null ? null : hora(hora.texto, agora, ADIANTE);
             if (nome != null && h != null) poe(t, r, legivel(nome(nome.texto, false)), h, nome.texto);
         }
         t.itens.addAll(r.values());

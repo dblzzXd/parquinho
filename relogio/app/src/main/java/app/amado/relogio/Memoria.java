@@ -53,6 +53,7 @@ final class Memoria {
             String[] p = s.split("\t");
             Regras.Item i = new Regras.Item(p[0], p[1], LocalDateTime.parse(p[2]), false);
             i.base = Integer.parseInt(p[3]);
+            if (p.length > 5) i.fonte = p[5].charAt(0);
             vistos.put(i.chave(), i);
             avisado.put(i.chave(), Integer.parseInt(p[4]));
         } catch (RuntimeException e) { /* linha estragada */ }
@@ -70,7 +71,7 @@ final class Memoria {
         Set<String> p = new HashSet<>(), f = new HashSet<>(), q = new HashSet<>();
         for (Map.Entry<String, LocalDateTime> e : faltou.entrySet()) q.add(e.getKey() + "\t" + e.getValue());
         for (Map.Entry<String, LocalDateTime> e : fechada.entrySet()) f.add(e.getKey() + "\t" + e.getValue());
-        for (Regras.Item i : vistos.values()) p.add(i.mesa + "\t" + i.nome + "\t" + i.hora + "\t" + i.base + "\t" + avisado.getOrDefault(i.chave(), 0));
+        for (Regras.Item i : vistos.values()) p.add(i.mesa + "\t" + i.nome + "\t" + i.hora + "\t" + i.base + "\t" + avisado.getOrDefault(i.chave(), 0) + "\t" + i.fonte);
         pasta(c).edit().putStringSet("pratos", p).putStringSet("fechadas", f).putStringSet("faltou", q).remove("mesas").apply();
         historico(c).edit().putString("ultimos", String.join("\n", ultimos)).apply();
     }
@@ -116,6 +117,7 @@ final class Memoria {
         if (f != null && hora.isBefore(f)) return false;
         Regras.Item i = new Regras.Item(mesa, nome, hora, false);
         i.base = base == 40 || base == 90 ? base : 60;
+        i.fonte = Regras.REDE;
         long m = i.minutos(a);
         if (igual(i) != null || m > Regras.limite(i) + SOME) return false;
         vistos.put(i.chave(), i);
@@ -160,14 +162,16 @@ final class Memoria {
                 vistos.remove(x.chave());
                 avisado.remove(x.chave());
                 if (x.nome.length() > i.nome.length()) { Regras.Item y = new Regras.Item(i.mesa, x.nome, i.hora, i.saiu); y.base = i.base; i = y; }
+                i.fonte = x.fonte;
                 vistos.put(i.chave(), i);
                 avisado.put(i.chave(), e);
                 if (!Ajustes.fora(c, i.nome)) Rede.manda(i);
                 return;
             }
         }
-        if (velho != null && velho.nome.length() > i.nome.length()) { Regras.Item x = new Regras.Item(i.mesa, velho.nome, i.hora, i.saiu); x.base = i.base; i = x; } // fica o nome inteiro
+        if (velho != null && velho.nome.length() > i.nome.length()) { Regras.Item x = new Regras.Item(i.mesa, velho.nome, i.hora, i.saiu); x.base = i.base; x.fonte = i.fonte; i = x; } // fica o nome inteiro
         int est = 0;
+        if (velho != null && !novo && velho.fonte == Regras.LANCADO) { Regras.Item x = new Regras.Item(i.mesa, i.nome, velho.hora, i.saiu); x.fonte = velho.fonte; i = x; } // a hora em que este tablet enviou é a certa
         if (velho != null) { i.base = velho.base; est = avisado.getOrDefault(velho.chave(), 0); vistos.remove(velho.chave()); avisado.remove(velho.chave()); }
         else { i.base = base(c); if (!novo) est = estagio(i.minutos(agora()) - Regras.limite(i)); } // já estava assim ao abrir a mesa: a pessoa está vendo
         if (i.minutos(agora()) > Regras.limite(i) + SOME) return;
@@ -185,7 +189,7 @@ final class Memoria {
         if (!Regras.salao(m)) { guarda(c); return; }
         if (nomes.isEmpty() || !inteiro) faltou.put(m, a);
         int p = 0;
-        for (String n : nomes) { anota(c, new Regras.Item(m, n, a, false), true); if (!Ajustes.fora(c, n)) p++; }
+        for (String n : nomes) { Regras.Item i = new Regras.Item(m, n, a, false); i.fonte = Regras.LANCADO; anota(c, i, true); if (!Ajustes.fora(c, n)) p++; }
         guarda(c);
         // confirma na hora: dá para saber se funcionou sem abrir a lista. Só bebida ou entrada não diz nada
         String onde = (m.isEmpty() ? "Mesa ?" : "Mesa " + m) + (Regras.naPraca(m, Ajustes.pracas(c)) ? "" : ", praça " + Regras.praca(m)); // de outra praça: vai para a lista dos outros tablets
@@ -193,9 +197,38 @@ final class Memoria {
         else if (p > 0) android.widget.Toast.makeText(c, onde + ": " + p + (p == 1 ? " prato na lista" : " pratos na lista"), android.widget.Toast.LENGTH_SHORT).show();
     }
 
+    /** Minutos que o relógio do servidor do iMenu está na frente deste tablet. */
+    static int adianto(Context c) { return pasta(c).getInt("adianto", 0); }
+    private static void acerta(Context c, int d, boolean sabe) {
+        int muda = d - adianto(c);
+        pasta(c).edit().putInt("adianto", d).putBoolean("sabe", sabe || pasta(c).getBoolean("sabe", false)).apply();
+        Diario.poe(c, "relógio do servidor: " + d + " min na frente");
+        if (muda == 0) return;
+        for (Regras.Item i : new ArrayList<>(vistos.values())) if (i.fonte == Regras.DETALHADA) { // entraram com o acerto antigo
+            int e = avisado.getOrDefault(i.chave(), 0);
+            vistos.remove(i.chave());
+            avisado.remove(i.chave());
+            Regras.Item n = new Regras.Item(i.mesa, i.nome, i.hora.minusMinutes(muda), i.saiu);
+            n.base = i.base;
+            vistos.putIfAbsent(n.chave(), n);
+            avisado.putIfAbsent(n.chave(), e);
+        }
+    }
+
     /** Leitura da Detalhada. */
     static void recebe(Context c, Regras.Tela t) {
         carrega(c);
+        if (!t.itens.isEmpty()) {
+            int[] d = Regras.acerto(t.itens, vistos.values(), agora(), adianto(c), pasta(c).getBoolean("sabe", false));
+            if (d != null) acerta(c, d[0], d[1] == 1);
+        }
+        int adianto = adianto(c);
+        List<Regras.Item> certos = new ArrayList<>();
+        for (Regras.Item i : t.itens) { LocalDateTime h = i.hora.minusMinutes(adianto), a = agora(); certos.add(new Regras.Item(i.mesa, i.nome, h.isAfter(a) ? a.truncatedTo(ChronoUnit.MINUTES) : h, i.saiu)); }
+        Regras.Tela lida = t;
+        t = new Regras.Tela();
+        t.mesa = lida.mesa;
+        t.itens.addAll(certos);
         mesa = t.mesa;
         tela = t.itens;
         if (t.itens.isEmpty() || !Regras.salao(t.mesa)) return;
