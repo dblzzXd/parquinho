@@ -58,7 +58,7 @@ public class Leitor extends AccessibilityService {
     private boolean conectando;
     private int linhas, lidas; // da tela Itens: quantas a lista tem e quantas foram lidas de uma vez
     private Regras.Qual topo; // a tela na última leitura; null se o aplicativo de pedidos não estava na frente
-    private volatile boolean ouve, ouveEnviar; // o aplicativo conta ao Android em que a pessoa tocou, e já contou um toque em Enviar
+    private volatile long ouviu = -60000; // último toque que o aplicativo contou ao Android; alguns não contam nenhum
 
     /** Um pedido que já saiu da tela Itens e espera a resposta. Não se mistura com o próximo, que a pessoa já pode estar lançando. */
     private static final class Envio { String mesa; List<String> itens; boolean inteiro, outro; long em; java.time.LocalDateTime hora; }
@@ -108,7 +108,7 @@ public class Leitor extends AccessibilityService {
     /** Procurar a mesa a cada texto que muda custa caro ao aplicativo de pedidos: só quando a pessoa pode estar digitando o número. */
     private boolean podeSerNumero() {
         if (qual == Regras.Qual.SENHA || qual == Regras.Qual.ABERTAS) return false;
-        return qual == Regras.Qual.NUMERO || !ouve || teclas.juntando() || mesa.isEmpty() && (qual == Regras.Qual.OUTRA || qual == Regras.Qual.ENVIADO);
+        return qual == Regras.Qual.NUMERO || SystemClock.uptimeMillis() - ouviu > 3000 || teclas.juntando() || mesa.isEmpty() && (qual == Regras.Qual.OUTRA || qual == Regras.Qual.ENVIADO);
     }
 
     /** Só vale se for mais novo do que aquilo que definiu a mesa atual. */
@@ -129,13 +129,13 @@ public class Leitor extends AccessibilityService {
                 String um = botao(e), b = Regras.simples(um);
                 if (!b.isEmpty()) {
                     boolean pediu = b.equals("pedido");
-                    ouve = true;
+                    ouviu = a;
                     if (senha && !pediu) teclas.para();
                     String m = senha && !pediu ? null : teclas.toque(um);
                     if (m != null) { poeMesa(m, a); avancou = a; }
                     // Pedido e Enviar valem mesmo com a tela da senha ainda marcada: a leitura pode estar atrasada
                     if (pediu) { pedindo = false; poeMesa("", a); fundo.post(this::limpa); passo("toque em Pedido"); }
-                    else if (b.startsWith("enviar")) { ouveEnviar = true; String de = mesa; AccessibilityEvent c = AccessibilityEvent.obtain(e); fundo.post(() -> tocouEnviar(de, c)); }
+                    else if (b.startsWith("enviar")) { String de = mesa; AccessibilityEvent c = AccessibilityEvent.obtain(e); fundo.post(() -> tocouEnviar(de, c)); }
                     else if (!senha && b.equals("+")) { pedindo = false; fundo.post(this::limpa); passo("toque em +"); }
                     else if (!senha && m == null && b.equals("avancar")) { AccessibilityEvent c = AccessibilityEvent.obtain(e); toque.post(() -> avancouSemMesa(c, a)); } // os toques não deram a mesa: olha a tela que está saindo
                 }
@@ -389,7 +389,7 @@ public class Leitor extends AccessibilityService {
                     if (!ms.isEmpty()) tela.post(() -> { Memoria.abriuLista(this, todas, total, inteira, desde); if (Servico.agora != null) Servico.agora.redesenha(); });
                 } else if (q == Regras.Qual.OUTRA) {
                     for (Regras.Pedaco p : l) { String x = Regras.simples(p.texto); if (x.startsWith("conectando") || x.startsWith("enviando") || x.startsWith("aguarde")) conectando = true; else if (x.equals("grupos")) passouItens = false; }
-                    if (!ouveEnviar && conectando && passouItens && envio == null && comeco - saiuItens < 3000) { passo("Conectando depois de Itens"); espera(mesa); } // não contou o toque em Enviar, mas está enviando
+                    if (comeco - ouviu > 3000 && conectando && passouItens && envio == null && comeco - saiuItens < 3000) { passo("Conectando depois de Itens"); espera(mesa); } // não contou o toque em Enviar, mas está enviando
                     t = Regras.entende(l, Memoria.agora());
                 }
                 break; // só a tela que a pessoa está vendo

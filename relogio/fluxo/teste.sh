@@ -144,7 +144,7 @@ corre() { # nome, mesas, intervalo, jeito do aplicativo, espera no fim
   for i in $(seq 1 90); do if adb logcat -d -s FALSO | grep -q "acabou="; then break; fi; sleep 1; done; sleep ${5:-3}; guardado > salao.txt; adb logcat -d -s FALSO | grep travou || true
   t=0; q=0; for m in $(echo "$2" | tr , ' '); do for p in "Moqueca de polvo p/2" "File ao funghi p/3" "Lasanha de camarao"; do t=$((t+1)); if grep -q ">$m&#9;$p" salao.txt; then q=$((q+1)); fi; done; done
   echo "RAPIDO $1, $3 ms: $q de $t pratos na mesa certa"; echo "RAPIDO telas: $(adb logcat -d -s RELOGIO | grep -oE '[A-Z]+ [0-9]+ ms' | cut -d' ' -f1 | sort | uniq -c | tr -s ' ' | tr '\n' ';')"
-  if [ $q -lt $t ]; then ruim=1; fi
+  if [ $q -lt $t ]; then ruim=1; echo "TRACO $1, $3 ms"; grep -oE ">[0-9?]*&#9;[^&]*" salao.txt | tr '\n' ' ' || true; echo; adb logcat -d -v time -s RELOGIO | grep -E "passo|[A-Z] [0-9]+ ms" | cut -c7-18,40-110 | tail -150 | sed 's/^/TR /'; fi
 }
 # o Android simulado vem com as animações desligadas; os tablets não
 for k in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $k 1; done
