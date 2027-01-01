@@ -43,6 +43,9 @@ final class Ajustes {
         e.apply();
     }
 
+    /** As praças que este tablet mostra e avisa; 0 são todas. Ele continua lendo e trocando os pratos de todas. */
+    static int pracas(Context c) { return de(c).getInt("pracas", 0); }
+
     /** O aplicativo de pedidos que o analista pode ler; vazio enquanto não houver. */
     static String app(Context c) { return de(c).getString("app", ""); }
     static int tamanho(Context c) { return de(c).getInt("tamanho", 38); }

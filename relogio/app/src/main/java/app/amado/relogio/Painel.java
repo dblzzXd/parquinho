@@ -168,7 +168,8 @@ final class Painel {
     /** Tudo o que o tablet sabe do salão. */
     void mostraSalao() {
         String parada = Leitor.parada(c), falta = Memoria.falta(c);
-        monta(true, "Salão", Memoria.movimento(c) + ".\n" + Rede.estado(c) + (parada.isEmpty() ? "" : "\n" + parada) + (falta.isEmpty() ? "" : "\n" + falta), Memoria.pratos(c), Memoria.foraDoSalao(c));
+        int q = Ajustes.pracas(c);
+        monta(true, "Salão", (q == 0 ? "" : "Só " + Regras.pracas(q) + ". ") + Memoria.movimento(c) + ".\n" + Rede.estado(c) + (parada.isEmpty() ? "" : "\n" + parada) + (falta.isEmpty() ? "" : "\n" + falta), Memoria.pratos(c), Memoria.foraDoSalao(c));
     }
 
     private void monta(boolean salao, String nome, String sub, List<Regras.Item> itens, List<Regras.Item> fora) {

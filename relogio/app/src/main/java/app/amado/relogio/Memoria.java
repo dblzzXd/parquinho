@@ -131,7 +131,7 @@ final class Memoria {
         if (Servico.agora != null) Servico.agora.redesenha();
     }
     /** Este tablet acabou de se juntar: os outros recebem o que ele já tinha. */
-    static void compartilha(Context c) { for (Regras.Item i : pratos(c)) Rede.manda(i); }
+    static void compartilha(Context c) { for (Regras.Item i : pratos(c, 0)) Rede.manda(i); }
 
     /* ---------- pratos ---------- */
     /** O mesmo prato já anotado: visto no envio, na Detalhada (com a hora do servidor) ou em outro tablet. */
@@ -188,7 +188,7 @@ final class Memoria {
         for (String n : nomes) { anota(c, new Regras.Item(m, n, a, false), true); if (!Ajustes.fora(c, n)) p++; }
         guarda(c);
         // confirma na hora: dá para saber se funcionou sem abrir a lista. Só bebida ou entrada não diz nada
-        String onde = m.isEmpty() ? "Mesa ?" : "Mesa " + m;
+        String onde = (m.isEmpty() ? "Mesa ?" : "Mesa " + m) + (Regras.naPraca(m, Ajustes.pracas(c)) ? "" : ", praça " + Regras.praca(m)); // de outra praça: vai para a lista dos outros tablets
         if (nomes.isEmpty()) android.widget.Toast.makeText(c, onde + ": não li os pratos", android.widget.Toast.LENGTH_SHORT).show();
         else if (p > 0) android.widget.Toast.makeText(c, onde + ": " + p + (p == 1 ? " prato na lista" : " pratos na lista"), android.widget.Toast.LENGTH_SHORT).show();
     }
@@ -232,11 +232,17 @@ final class Memoria {
         return new ArrayList<>(r.values());
     }
     /** Todos os pratos lembrados, na ordem da lista. */
-    static List<Regras.Item> pratos(Context c) {
+    static List<Regras.Item> pratos(Context c) { return pratos(c, Ajustes.pracas(c)); }
+    /** Trocou de praça: o que já estava atrasado nela aparece na lista, mas não dispara todos os avisos de uma vez. */
+    static void trocouPraca(Context c) {
+        for (Aviso v : avisos(c)) if (v.estagio > avisado.getOrDefault(v.chave, 0)) avisado.put(v.chave, v.estagio);
+        guarda(c);
+    }
+    private static List<Regras.Item> pratos(Context c, int pracas) {
         carrega(c);
         LocalDateTime a = agora();
         List<Regras.Item> r = new ArrayList<>();
-        for (Regras.Item i : vistos.values()) if (!Ajustes.fora(c, i.nome) && avisado.getOrDefault(i.chave(), 0) != TIRADO && i.minutos(a) <= Regras.limite(i) + SOME) r.add(i);
+        for (Regras.Item i : vistos.values()) if (!Ajustes.fora(c, i.nome) && avisado.getOrDefault(i.chave(), 0) != TIRADO && Regras.naPraca(i.mesa, pracas) && i.minutos(a) <= Regras.limite(i) + SOME) r.add(i);
         r.sort(Regras.urgencia(a));
         return r;
     }

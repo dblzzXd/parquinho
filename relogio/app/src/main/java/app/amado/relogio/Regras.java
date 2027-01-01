@@ -328,6 +328,15 @@ final class Regras {
     private static final String[] PRACAS = {" 14 12 10 6 7 8 4 2 ", " 26 17 20 18 15 16 19 ", " 36 33 32 31 28 27 29 30 22 24 21 ", " 37 47 40 43 42 44 39 "};
     /** De 1 a 4; 0 se a mesa não está no mapa. */
     static int praca(String mesa) { for (int i = 0; i < 4; i++) if (PRACAS[i].contains(" " + mesa + " ")) return i + 1; return 0; }
+    /** Quais praças um tablet mostra: um bit para cada; 0 são todas. Mesa que não está no mapa e "Mesa ?" aparecem sempre, para ninguém perder prato. */
+    static boolean naPraca(String mesa, int quais) { int p = praca(mesa); return quais == 0 || p == 0 || (quais >> (p - 1) & 1) == 1; }
+    /** A pessoa tocou na praça p (0: todas). Com as quatro marcadas, volta a ser todas. */
+    static int trocaPraca(int quais, int p) { int r = p == 0 ? 0 : quais ^ 1 << (p - 1); return r == 15 ? 0 : r; }
+    static String pracas(int quais) {
+        List<String> l = new ArrayList<>();
+        for (int p = 1; p <= 4; p++) if ((quais >> (p - 1) & 1) == 1) l.add("" + p);
+        return l.isEmpty() ? "" : l.size() == 1 ? "praça " + l.get(0) : "praças " + String.join(", ", l.subList(0, l.size() - 1)) + " e " + l.get(l.size() - 1);
+    }
     /** Viagem e iFood usam de 101 a 299; 100 em diante não é mesa do salão. */
     static boolean salao(String mesa) { return mesa.isEmpty() || mesa.length() < 3; }
     static int base(int vagas) { return vagas >= 7 ? 40 : vagas >= 3 ? 60 : 90; }

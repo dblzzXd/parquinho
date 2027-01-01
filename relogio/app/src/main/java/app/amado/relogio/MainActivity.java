@@ -35,8 +35,8 @@ public class MainActivity extends Activity {
     private static final int LIGADO = Color.WHITE, APAGADO = 0xFF242424;
     private Button liga, segundos;
     private TextView estado;
-    private GridLayout limites;
-    private TextView analista, movimento, rede;
+    private GridLayout limites, pracas;
+    private TextView analista, movimento, rede, praca;
     private EditText senha;
     private Button app, leitura, juntar, bateria;
 
@@ -105,6 +105,12 @@ public class MainActivity extends Activity {
         });
         pinta(bateria, "Não deixar a bateria fechar o app", true);
         c.addView(bateria, linha(dp(10)));
+        c.addView(texto("Praças deste tablet", 24, true), linha(dp(20)));
+        praca = texto("", 16, false);
+        c.addView(praca, linha(dp(2)));
+        pracas = grade(new int[]{0, 1, 2, 3, 4}, p -> { Ajustes.de(this).edit().putInt("pracas", Regras.trocaPraca(Ajustes.pracas(this), p)).commit(); Memoria.trocouPraca(this); if (Servico.agora != null) Servico.agora.redesenha(); });
+        pracas.setColumnCount(5);
+        c.addView(pracas, linha(dp(6)));
         c.addView(texto("Movimento da casa", 24, true), linha(dp(20)));
         movimento = texto("", 16, false);
         c.addView(movimento, linha(dp(2)));
@@ -261,6 +267,9 @@ public class MainActivity extends Activity {
         estado.setText(!pode ? "Falta uma permissão: aparecer por cima dos outros apps." : on ? "Ligado, no horário de Brasília." : "Desligado.");
         pinta(liga, !pode ? "Dar a permissão" : on ? "Desligar" : "Ligar", !pode || !on);
         pinta(segundos, Ajustes.segundos(this) ? "Segundos: aparecendo" : "Segundos: escondidos", Ajustes.segundos(this));
+        int q = Ajustes.pracas(this);
+        for (int i = 0; i < pracas.getChildCount(); i++) { Button x = (Button) pracas.getChildAt(i); int p = (Integer) x.getTag(); pinta(x, p == 0 ? "Todas" : "" + p, p == 0 ? q == 0 : (q >> (p - 1) & 1) == 1); x.setContentDescription(p == 0 ? "Todas as praças" : "Praça " + p); x.setPadding(0, 0, 0, 0); }
+        praca.setText(q == 0 ? "Mostra e avisa os pratos do salão inteiro. Para separar, toque na praça." : (Integer.bitCount(q) == 1 ? "Mostra e avisa só a " : "Mostra e avisa só as ") + Regras.pracas(q) + ". Os outros tablets não mudam.");
         for (int i = 0; i < limites.getChildCount(); i++) { Button x = (Button) limites.getChildAt(i); pinta(x, nomeMovimento((Integer) x.getTag()), (Integer) x.getTag() == Ajustes.movimento(this)); }
         movimento.setText(Memoria.movimento(this) + (Ajustes.movimento(this) == 0 ? ". No automático, ele conta as mesas quando alguém abre Conta no iMenu." : "."));
         bateria.setVisibility(getSystemService(android.os.PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()) ? View.GONE : View.VISIBLE);
