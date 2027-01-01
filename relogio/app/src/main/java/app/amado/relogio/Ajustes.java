@@ -16,6 +16,8 @@ final class Ajustes {
 
     static SharedPreferences de(Context c) { return c.getSharedPreferences("relogio", Context.MODE_PRIVATE); }
     static boolean ligado(Context c) { return de(c).getBoolean("ligado", true); }
+    /** O botão Falar. Desligado de fábrica: o dono do app quer só no tablet dele. */
+    static boolean voz(Context c) { return de(c).getBoolean("voz", false); }
     static boolean segundos(Context c) { return de(c).getBoolean("segundos", false); }
     /** 0: o app conta as mesas vagas; 40, 60 ou 90: a pessoa escolheu o tempo de prato. */
     static int movimento(Context c) { return de(c).getInt("movimento", 0); }

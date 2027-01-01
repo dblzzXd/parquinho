@@ -373,6 +373,65 @@ final class Regras {
     private static final String[] PRACAS = {" 14 12 10 6 7 8 4 2 ", " 26 17 20 18 15 16 19 ", " 36 33 32 31 28 27 29 30 22 24 21 ", " 37 47 40 43 42 44 39 "};
     /** De 1 a 4; 0 se a mesa não está no mapa. */
     static int praca(String mesa) { for (int i = 0; i < 4; i++) if (PRACAS[i].contains(" " + mesa + " ")) return i + 1; return 0; }
+    /** Todas as mesas que a pessoa pode escolher: a lista do salão e as do mapa das praças. */
+    static List<String> todas() {
+        List<String> l = new ArrayList<>(SALAO);
+        for (String p : PRACAS) for (String m : p.trim().split(" ")) if (!l.contains(m)) l.add(m);
+        l.sort(java.util.Comparator.comparingInt(Integer::parseInt));
+        return l;
+    }
+    private static final Map<String, Integer> FALADOS = new java.util.HashMap<>();
+    static {
+        String[] u = "zero um dois tres quatro cinco seis sete oito nove dez onze doze treze quatorze quinze dezesseis dezessete dezoito dezenove".split(" "), d = "vinte trinta quarenta cinquenta sessenta setenta oitenta noventa".split(" ");
+        for (int i = 0; i < u.length; i++) FALADOS.put(u[i], i);
+        for (int i = 0; i < d.length; i++) FALADOS.put(d[i], 20 + 10 * i);
+        FALADOS.put("catorze", 14); FALADOS.put("meia", 6); FALADOS.put("duas", 2);
+    }
+    /** A mesa que a pessoa falou, em número ou por extenso. Recebe o que o reconhecimento entendeu, do mais provável ao menos; vale a primeira mesa que existe. */
+    static String mesaFalada(List<String> frases) {
+        for (String f : frases) {
+            List<String> p = new ArrayList<>(java.util.Arrays.asList(java.text.Normalizer.normalize(f.toLowerCase(java.util.Locale.ROOT), java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").split("[^a-z0-9]+")));
+            int mesa = Math.max(p.lastIndexOf("mesa"), p.lastIndexOf("mesas"));
+            for (int de : new int[]{mesa + 1, 0}) for (int i = de; i < p.size(); i++) {
+                int n = falado(p.get(i));
+                if (n < 0) continue;
+                int j = i + 1;
+                if (n >= 20 && n % 10 == 0 && j < p.size()) { // trinta e seis
+                    if (p.get(j).equals("e")) j++;
+                    int x = j < p.size() ? falado(p.get(j)) : -1;
+                    if (x > 0 && x < 10 && !p.get(i).matches("[0-9]+")) n += x;
+                } else if (n > 0 && n < 10 && j < p.size()) { // três seis
+                    int x = falado(p.get(j));
+                    if (x >= 0 && x < 10) n = n * 10 + x;
+                }
+                if (todas().contains("" + n)) return "" + n;
+                break;
+            }
+        }
+        return "";
+    }
+    private static int falado(String s) { return s.matches("[0-9]{1,3}") ? Integer.parseInt(s) : FALADOS.getOrDefault(s, -1); }
+    /** No relatório de uma mesa: quando foi lançado e quanto falta. */
+    static String relatorio(Item i, long m) {
+        int lim = limite(i);
+        return "Lançado às " + i.relogio() + ". " + (m < lim ? (lim - m == 1 ? "Falta 1 min" : "Faltam " + tempo(lim - m)) : m == lim ? "Chegou no limite agora" : "Passou " + tempo(m - lim) + " do limite") + ".";
+    }
+    /** "1" não é mesa, mas há várias que começam com 1: faltou ler o resto. Devolve o começo do número, ou vazio se o número está inteiro. */
+    static String pista(String m) {
+        if (m.length() != 1 || todas().contains(m)) return "";
+        for (String x : todas()) if (x.startsWith(m)) return m;
+        return "";
+    }
+    /** De que mesa deve ser: a única que começa assim e ainda não pediu prato. Vazio se sobra mais de uma, ou nenhuma. */
+    static String deduz(String pista, java.util.Collection<String> jaPediram) { return deduz(pista, jaPediram, 0); }
+    /** pracas: as deste tablet. Se sobra mais de uma mesa no salão, mas só uma nas praças dele, é essa. */
+    static String deduz(String pista, java.util.Collection<String> jaPediram, int pracas) {
+        if (pista.isEmpty()) return "";
+        List<String> l = new ArrayList<>();
+        for (String x : todas()) if (x.startsWith(pista) && !jaPediram.contains(x)) l.add(x);
+        if (l.size() > 1 && pracas != 0) l.removeIf(x -> praca(x) == 0 || !naPraca(x, pracas));
+        return l.size() == 1 ? l.get(0) : "";
+    }
     /** Quais praças um tablet mostra: um bit para cada; 0 são todas. Mesa que não está no mapa e "Mesa ?" aparecem sempre, para ninguém perder prato. */
     static boolean naPraca(String mesa, int quais) { int p = praca(mesa); return quais == 0 || p == 0 || (quais >> (p - 1) & 1) == 1; }
     /** A pessoa tocou na praça p (0: todas). Com as quatro marcadas, volta a ser todas. */

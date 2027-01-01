@@ -24,7 +24,7 @@ import java.util.List;
  * Ler ocupa um pouco o aplicativo lido: o intervalo cresce se ele estiver lento e a leitura para sozinha se ele travar.
  */
 public class Leitor extends AccessibilityService {
-    private static final int ESPERA = 120, INTERVALO = 200, CONFERE = 4000, RESPOSTA = 12000, TETO = 1500, LENTO = 1500, PAUSA = 30000;
+    private static final int ESPERA = 120, SENHA_ESPERA = 700, INTERVALO = 200, CONFERE = 4000, RESPOSTA = 12000, TETO = 1500, LENTO = 1500, PAUSA = 30000;
     /**
      * Quando olhar uma tela nova, em milésimos desde que ela abriu. Uma vez só não basta: enquanto a tela desliza, o Android ainda mostra a anterior,
      * e depois que ela para não vem mais aviso nenhum. Em 31/12/2026 a leitura única, aos 50 ms, perdeu todos os lançamentos no restaurante.
@@ -65,6 +65,14 @@ public class Leitor extends AccessibilityService {
     /** Um pedido que já saiu da tela Itens e espera a resposta. Não se mistura com o próximo, que a pessoa já pode estar lançando. */
     private static final class Envio { String mesa; List<String> itens; boolean inteiro, outro; long em; java.time.LocalDateTime hora; }
     private Envio envio; // só na linha de leitura
+    private Envio deixado; // o pedido que a leitura apagou ao ver o próximo começar: num tablet engasgado, o aviso do toque em Enviar chega depois disso
+    private void deixa(long quando) {
+        List<String> l = junto();
+        if (l.isEmpty() || mesa.isEmpty() || !passouItens && tocados.isEmpty()) return;
+        Envio x = new Envio();
+        x.mesa = mesa; x.itens = l; x.inteiro = completo(); x.em = quando; x.outro = true;
+        deixado = x;
+    }
 
     private void passo(String s) { Diario.poe(this, s); android.util.Log.i("RELOGIO", "passo " + s); }
 
@@ -192,7 +200,9 @@ public class Leitor extends AccessibilityService {
                 break;
             default:
         }
-        marca(ja + ESPERA, ja - telaEm < OLHADAS[OLHADAS.length - 1]);
+        if (qual == Regras.Qual.SENHA) { marca(ja + SENHA_ESPERA, false); return; } // a senha não interessa: só confere, de vez em quando, se já saiu dela
+        boolean numero = qual == Regras.Qual.NUMERO; // o número da mesa é o mais importante, e some depressa: aqui quase não espera nem descansa
+        marca(ja + (numero ? 30 : ESPERA), numero || ja - telaEm < OLHADAS[OLHADAS.length - 1]);
     }
 
     private static final Object MUDOU = new Object();
@@ -222,7 +232,7 @@ public class Leitor extends AccessibilityService {
     private void lembra() { fundo.removeCallbacks(lembrete); fundo.post(lembrete); }
     private android.content.SharedPreferences pasta() { return getSharedPreferences("pedido", MODE_PRIVATE); }
     private void guardaPedido() {
-        android.content.SharedPreferences.Editor e = pasta().edit().putLong("quando", System.currentTimeMillis()).putString("mesa", digitando ? "" : mesa) // fechado com "1" de "12" digitado: melhor "Mesa ?" do que a mesa errada
+        android.content.SharedPreferences.Editor e = pasta().edit().putLong("quando", System.currentTimeMillis()).putString("mesa", digitando && mesa.length() == 1 ? Regras.pista(mesa) : mesa) // fechado com "2" de "22" digitado: melhor "Mesa ?" do que a mesa errada
                 .putBoolean("pedindo", pedindo).putBoolean("itens", passouItens)
                 .putString("pedido", String.join("\n", pedido)).putString("tocados", String.join("\n", tocados)).remove("envio");
         if (envio != null) e.putString("envio", envio.mesa + "\n" + envio.hora + "\n" + String.join("\n", envio.itens));
@@ -291,6 +301,22 @@ public class Leitor extends AccessibilityService {
     /** Tocaram em Enviar. Guarda o pedido já: o "Sucesso" só confirma. */
     private void tocouEnviar(String m, AccessibilityEvent e, long quando) {
         if (ultimoEnvio > quando) return; // chegou atrasado: este envio já foi percebido pela tela
+        Envio d = deixado;
+        deixado = null;
+        long agorinha = SystemClock.uptimeMillis();
+        if (d != null && quando < d.em && agorinha - d.em < 15000) { // chegou atrasado: a tela do pedido seguinte já tinha sido lida
+            passo("toque em Enviar, atrasado " + (agorinha - quando) + " ms");
+            if (envio != null) fecha(false);
+            d.em = agorinha;
+            d.hora = Memoria.agora().minusNanos((agorinha - quando) * 1000000L);
+            provavel = false;
+            envio = d;
+            ultimoEnvio = quando;
+            lembra();
+            fundo.removeCallbacks(confere);
+            fundo.postDelayed(confere, RESPOSTA);
+            return;
+        }
         if (!inteiro) try {
             List<Regras.Pedaco> l = new ArrayList<>();
             int q = telaDe(fonte(e), l);
@@ -430,14 +456,14 @@ public class Leitor extends AccessibilityService {
                 if (q == Regras.Qual.ITENS) saiuItens = 0; else if (passouItens && saiuItens == 0) saiuItens = comeco;
                 if (outra) passo("tela " + q + ", " + (comeco - telaEm) + " ms depois de abrir");
                 if (digitando && !passou && (q == Regras.Qual.SENHA || q == Regras.Qual.PRODUTOS || q == Regras.Qual.ITENS)) { digitando = false; lembra(); } // já avançou: o número está inteiro
-                if (q == Regras.Qual.SENHA) { if (outra) senhaEm = comeco; if (!pedindo) limpa(comeco); pedindo = true; break; } // o pedido começa aqui
+                if (q == Regras.Qual.SENHA) { if (outra) senhaEm = comeco; if (!pedindo) { deixa(comeco); limpa(comeco); } pedindo = true; break; } // o pedido começa aqui
                 bruto = texto(l);
                 Memoria.lidoEm = Memoria.agora();
                 List<String> ms = Regras.mesas(l);
-                if (mesa.isEmpty() && ms.size() == 1 && pedindo && (q == Regras.Qual.PRODUTOS || q == Regras.Qual.ITENS || q == Regras.Qual.OUTRA) && poeMesa(ms.get(0), comeco)) passo("mesa pelo título da tela");
+                if ((mesa.isEmpty() || !Regras.pista(mesa).isEmpty()) && ms.size() == 1 && pedindo && (q == Regras.Qual.PRODUTOS || q == Regras.Qual.ITENS || q == Regras.Qual.OUTRA) && poeMesa(ms.get(0), comeco)) passo("mesa pelo título da tela");
                 if (q == Regras.Qual.ENVIADO) { if (outra || envio != null) { boolean certo = false; for (Regras.Pedaco p : l) certo |= Regras.simples(p.texto).startsWith("envio de pedido"); enviou(mesaAntes, comeco, "texto da tela", certo); } }
                 else if (q == Regras.Qual.FALHOU) { if (envio != null) naoFoi(); }
-                else if (q == Regras.Qual.NUMERO) { limpa(); pedindo = false; if (!ms.isEmpty()) { digitando = comeco > avancou; poeMesa(ms.get(0), comeco); } else if (outra) poeMesa("", comeco); } // começa um pedido novo; uma leitura sem número não apaga o que já foi lido
+                else if (q == Regras.Qual.NUMERO) { deixa(comeco); limpa(); pedindo = false; if (!ms.isEmpty()) { digitando = comeco > avancou; poeMesa(ms.get(0), comeco); } else if (outra) poeMesa("", comeco); } // começa um pedido novo; uma leitura sem número não apaga o que já foi lido
                 else if (q == Regras.Qual.ITENS) { itensEm = comeco; provavel = false; itens(l, conta[1]); if (!inteiro && lidas == 0) { depressa = true; } } // abriu, mas a lista ainda não tinha sido montada
                 else if (q == Regras.Qual.PRODUTOS) passouItens = false;
                 else if (q == Regras.Qual.ABERTAS) {
@@ -465,7 +491,7 @@ public class Leitor extends AccessibilityService {
         proxima = SystemClock.uptimeMillis() + Math.max(INTERVALO, Math.min(3000, gasto * 3));
         proximaTela = SystemClock.uptimeMillis() + Math.max(80, gasto);
         if (depressa) { depressa = false; marca(SystemClock.uptimeMillis() + 60, true); }
-        for (int o : OLHADAS) if (telaEm + o > comeco) { marca(telaEm + o, true); break; } // olha de novo, mesmo sem aviso
+        if (qual != Regras.Qual.SENHA || telaEm > comeco) for (int o : OLHADAS) if (telaEm + o > comeco) { marca(telaEm + o, true); break; } // olha de novo, mesmo sem aviso
         android.util.Log.i("RELOGIO", qual + " " + gasto + " ms"); // só o tipo da tela e a demora, nunca o conteúdo
         lentas = gasto > LENTO ? lentas + 1 : 0;
         if (lentas >= 3) { pausaAte = SystemClock.uptimeMillis() + PAUSA; lentas = 0; } // o aplicativo está travando: deixa ele respirar

@@ -17,6 +17,7 @@ import android.view.ViewTreeObserver;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.GridLayout;
 import android.widget.TextView;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -37,6 +38,9 @@ final class Painel {
     private boolean aberto, verFora, doSalao;
     private int painelY;
     private String assinatura = "", tocado = "";
+    private String consulta = ""; // a mesa do relatório
+    private boolean numeros; // os números das mesas à mostra, para tocar
+    private LocalDateTime escolhendo; // o pedido sem mesa com as mesas à mostra
     private int vermelhos;
 
     Painel(Context c) {
@@ -147,8 +151,10 @@ final class Painel {
             Ilha r = Servico.agora == null ? null : Servico.agora.ilha();
             if (doSalao && r != null) ilha.volta(r); else ilha.larga();
         }
-        assinatura = ""; verFora = false; tocado = "";
+        assinatura = ""; verFora = false; tocado = ""; escolhendo = null; consulta = ""; numeros = false;
     }
+    boolean consultando() { return !consulta.isEmpty() || numeros; }
+    void consulta(String m) { consulta = m; numeros = m.isEmpty(); }
     void larga() { aberto = false; ilha.larga(); }
     private void fechaPessoa() {
         if (Servico.agora == null) { fecha(); return; }
@@ -167,6 +173,7 @@ final class Painel {
 
     /** Tudo o que o tablet sabe do salão. */
     void mostraSalao() {
+        if (!consulta.isEmpty()) { monta(true, Memoria.lugar(consulta), "", Memoria.daMesa(c, consulta), new ArrayList<>()); return; }
         String parada = Leitor.parada(c), falta = Memoria.falta(c);
         int q = Ajustes.pracas(c);
         monta(true, "Salão", (q == 0 ? "" : "Só " + Regras.pracas(q) + ". ") + Memoria.movimento(c) + ".\n" + Rede.estado(c) + (parada.isEmpty() ? "" : "\n" + parada) + (falta.isEmpty() ? "" : "\n" + falta), Memoria.pratos(c), Memoria.foraDoSalao(c));
@@ -174,21 +181,26 @@ final class Painel {
 
     private void monta(boolean salao, String nome, String sub, List<Regras.Item> itens, List<Regras.Item> fora) {
         LocalDateTime a = Memoria.agora();
-        StringBuilder s = new StringBuilder(nome).append(salao ? a.getHour() * 60 + a.getMinute() : 0).append(sub).append(verFora).append(tocado).append(fora.size());
-        for (Regras.Item i : itens) s.append('\n').append(i.chave()).append(i.minutos(a)).append(' ').append(Regras.limite(i));
+        StringBuilder s = new StringBuilder(nome).append(salao ? a.getHour() * 60 + a.getMinute() : 0).append(sub).append(verFora).append(tocado).append(escolhendo).append(consulta).append(numeros).append(Ajustes.voz(c)).append(fora.size());
+        for (Regras.Item i : itens) s.append('\n').append(Memoria.rotulo(c, i)).append(i.chave()).append(i.minutos(a)).append(' ').append(Regras.limite(i));
         if (aberto && assinatura.contentEquals(s)) return; // nada mudou: não mexe na rolagem
         assinatura = s.toString();
         if (aberto && salao != doSalao) { aberto = false; ilha.larga(); }
         doSalao = salao;
         titulo.setText(nome);
-        titulo.setVisibility(salao ? View.GONE : View.VISIBLE);
-        hora.setVisibility(salao ? View.VISIBLE : View.GONE);
+        boolean relat = salao && !consulta.isEmpty();
+        titulo.setVisibility(salao && !relat ? View.GONE : View.VISIBLE);
+        hora.setVisibility(salao && !relat ? View.VISIBLE : View.GONE);
         hora.mostra(String.format("%02d:%02d", a.getHour(), a.getMinute()));
         Map<String, Integer> antes = new HashMap<>(); // onde cada prato estava, para ele deslizar até o lugar novo
         if (aberto) for (int i = 0; i < lista.getChildCount(); i++) { View x = lista.getChildAt(i); if (x.getTag() != null) antes.put((String) x.getTag(), x.getTop()); }
         resumo.setText(itens.isEmpty() ? (sub.isEmpty() ? "" : sub + "\n") + "Nenhum prato na lista." : sub);
         resumo.setVisibility(resumo.length() == 0 ? View.GONE : View.VISIBLE);
         lista.removeAllViews();
+        if (salao) perguntas();
+        Map<LocalDateTime, Integer> semMesa = new java.util.TreeMap<>();
+        if (salao) for (Regras.Item i : itens) if (i.mesa.isEmpty()) semMesa.merge(i.hora, 1, Integer::sum);
+        for (Map.Entry<LocalDateTime, Integer> e : semMesa.entrySet()) lista.addView(qualMesa(e.getKey(), e.getValue()), abaixo(dp(8)));
         for (Regras.Item i : itens) lista.addView(linha(i, a), abaixo(dp(8)));
         if (!fora.isEmpty()) {
             TextView b = botao(verFora ? "Esconder" : fora.size() + (fora.size() == 1 ? " item fora da conta: ver" : " itens fora da conta: ver"), v -> { verFora = !verFora; redesenha(); });
@@ -212,6 +224,76 @@ final class Painel {
         if (!antes.isEmpty()) desliza(antes);
     }
 
+    /** Pedido lido sem a mesa: o palpite num botão só e, se não for, todas as mesas. */
+    private View qualMesa(LocalDateTime hora, int quantos) {
+        String p = Memoria.palpite(c, hora), pista = Memoria.pista(hora);
+        boolean abre = hora.equals(escolhendo);
+        LinearLayout l = new LinearLayout(c);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(dp(18), dp(16), dp(18), dp(18));
+        GradientDrawable g = redondo(Color.BLACK, 26);
+        g.setStroke(dp(2), 0xFF6E6E6E);
+        l.setBackground(g);
+        TextView t = texto(21, Color.WHITE, true);
+        boolean sozinho = !p.isEmpty() && Memoria.sabe(c);
+        t.setText(String.format(sozinho ? "O pedido das %02d:%02d vai para a mesa " + p : "De que mesa é o pedido das %02d:%02d?", hora.getHour(), hora.getMinute()));
+        l.addView(t);
+        TextView d = texto(17, CINZA, false);
+        d.setText((quantos == 1 ? "1 prato" : quantos + " pratos") + (pista.isEmpty() ? ". Não deu para ler o número." : ". Só deu para ler o começo: " + pista + ".") + (sozinho ? " Se não for, toque em É outra." : ""));
+        d.setPadding(0, dp(5), 0, 0);
+        l.addView(d);
+        LinearLayout b = new LinearLayout(c);
+        if (!p.isEmpty()) {
+            TextView s = botao("É a mesa " + p, v -> disse(hora, p));
+            s.setTextColor(Color.BLACK);
+            s.setBackground(redondo(Color.WHITE, 28));
+            LinearLayout.LayoutParams m = new LinearLayout.LayoutParams(0, -2, 1);
+            m.rightMargin = dp(10);
+            b.addView(s, m);
+        }
+        b.addView(botao(abre ? "Fechar" : p.isEmpty() ? "Escolher a mesa" : "É outra", v -> { escolhendo = abre ? null : hora; redesenha(); }), new LinearLayout.LayoutParams(0, -2, 1));
+        l.addView(b, abaixo(dp(14)));
+        if (abre) {
+            List<String> ms = new ArrayList<>();
+            for (String m : Regras.todas()) if (!pista.isEmpty() && m.startsWith(pista)) ms.add(m); // as que combinam com o que foi lido, primeiro
+            for (String m : Regras.todas()) if (!ms.contains(m)) ms.add(m);
+            l.addView(teclado(ms, m -> disse(hora, m)), abaixo(dp(12)));
+        }
+        return l;
+    }
+    /** Falar (só no tablet em que foi ligado) e Ver mesa. */
+    private void perguntas() {
+        LinearLayout b = new LinearLayout(c);
+        if (!consulta.isEmpty()) b.addView(botao("Ver todos os pratos", v -> { consulta = ""; numeros = false; redesenha(); }), new LinearLayout.LayoutParams(0, -2, 1));
+        else b.addView(botao(numeros ? "Fechar os números" : "Ver mesa", v -> { numeros = !numeros; redesenha(); }), new LinearLayout.LayoutParams(0, -2, 1));
+        if (Ajustes.voz(c)) {
+            LinearLayout.LayoutParams m = new LinearLayout.LayoutParams(0, -2, 1);
+            m.leftMargin = dp(10);
+            TextView f = botao("Falar", v -> { fecha(); redesenha(); VozActivity.abre(c); });
+            f.setTextColor(Color.BLACK);
+            f.setBackground(redondo(Color.WHITE, 28));
+            b.addView(f, m);
+        }
+        lista.addView(b, abaixo(dp(8)));
+        if (numeros) lista.addView(teclado(Regras.todas(), m -> { consulta(m); redesenha(); }), abaixo(dp(10)));
+    }
+    private GridLayout teclado(List<String> ms, java.util.function.Consumer<String> f) {
+        GridLayout q = new GridLayout(c);
+        q.setColumnCount(6);
+        for (String m : ms) {
+            TextView x = botao(m, v -> f.accept(m));
+            x.setTextSize(22);
+            x.setPadding(0, 0, 0, 0);
+            x.setContentDescription("Mesa " + m);
+            GridLayout.LayoutParams k = new GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f));
+            k.width = 0;
+            k.setMargins(dp(4), dp(4), dp(4), dp(4));
+            q.addView(x, k);
+        }
+        return q;
+    }
+    private void disse(LocalDateTime hora, String m) { escolhendo = null; Memoria.disseMesa(c, hora, m); redesenha(); }
+
     /** Mesa, prato e tempo. Tocar na linha mostra o botão que tira só este prato desta mesa. */
     private View linha(Regras.Item i, LocalDateTime a) {
         long m = i.minutos(a);
@@ -226,7 +308,7 @@ final class Painel {
         mesa.setGravity(Gravity.CENTER);
         mesa.setBackground(redondo(fundo, 22));
         Numero n = new Numero(c, letra, dp(42));
-        n.mostra(i.mesa.isEmpty() ? "?" : i.mesa);
+        n.mostra(Memoria.rotulo(c, i));
         mesa.addView(n);
         LinearLayout.LayoutParams lm = new LinearLayout.LayoutParams(dp(104), dp(74));
         lm.rightMargin = dp(20);
@@ -238,7 +320,7 @@ final class Painel {
         nome.setText(Regras.naTela(i.nome));
         nome.setMaxLines(2);
         nome.setEllipsize(TextUtils.TruncateAt.END);
-        diz.setText(Regras.situacao(m, lim) + (i.mesa.isEmpty() ? ". Abra a Detalhada da mesa" : ""));
+        diz.setText(doSalao && !consulta.isEmpty() ? Regras.relatorio(i, m) : Regras.situacao(m, lim) + (i.mesa.isEmpty() ? (doSalao ? ". Diga a mesa no começo da lista" : ". Abra a Detalhada da mesa") : ""));
         diz.setPadding(0, dp(5), 0, 0);
         meio.addView(nome);
         meio.addView(diz);

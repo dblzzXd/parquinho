@@ -15,6 +15,7 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent>
     </queries>
     <application android:allowBackup="false" android:usesCleartextTraffic="${semCadeado}" android:icon="@mipmap/icone" android:label="Relógio na tela" android:theme="@style/Tela">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask">
@@ -23,6 +24,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".VozActivity" android:exported="false" android:taskAffinity="" android:excludeFromRecents="true" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" android:theme="@style/Vidro" />
         <service android:name=".Servico" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Mostra a hora por cima dos outros aplicativos" />
         </service>
