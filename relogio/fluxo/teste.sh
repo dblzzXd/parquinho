@@ -59,6 +59,8 @@ for i in 1 2 3 4 5; do adb root || true; sleep 4; adb wait-for-device; if [ "$(a
 adb shell am start -W -n app.amado.falso/.Tela; sleep 5
 for i in 1 2 3; do if adb logcat -d -s FALSO | grep -q "pedido="; then break; fi; adb shell am start -W -S -n app.amado.falso/.Tela; sleep 8; done
 
+# SO: modo rápido, só os dedos rápidos cujo nome combina com ele ("." para todos)
+if [ -z "$SO" ]; then
 # lançar um pedido, como no vídeo
 lanca; foto 3-enviado
 adb shell input keyevent BACK; sleep 2
@@ -145,8 +147,10 @@ N=$(python3 $B campos | cut -d' ' -f1); [ "$N" -ge 6 ]; echo "OK a fila foi embo
 if adb logcat -d | grep -A3 "FATAL EXCEPTION" | grep -q $P; then echo "o app caiu"; adb logcat -d | grep -A25 "FATAL EXCEPTION"; exit 1; fi
 
 # dedos rápidos. Num vídeo do restaurante, quem lança rápido leva 130 milésimos entre um toque e outro
+fi
 ruim=0
 corre() { # nome, mesas, intervalo, jeito do aplicativo, espera no fim
+  if [ -n "$SO" ] && ! echo "$1" | grep -qE "$SO"; then return 0; fi
   adb logcat -c; adb shell am start -W -S -n app.amado.falso/.Tela --es mesas "$2" --ei passo $3 $4 > /dev/null
   for i in $(seq 1 90); do if adb logcat -d -s FALSO | grep -q "acabou="; then break; fi; sleep 1; done; sleep ${5:-3}; guardado > salao.txt; adb logcat -d -s FALSO | grep travou || true
   t=0; q=0; for m in $(echo "$2" | tr , ' '); do for p in "Moqueca de polvo p/2" "File ao funghi p/3" "Lasanha de camarao"; do t=$((t+1)); if grep -q ">$m&#9;$p" salao.txt; then q=$((q+1)); fi; done; done
@@ -167,6 +171,7 @@ corre "sem Sucesso" 57,58,59 300 "--ez calado true" 18; corre "sem Sucesso e sem
 grep -E ">(\?|)&#9;" salao.txt || true
 # o envio deu erro: nada entra na lista
 r0=$ruim; corre "envio com erro" 63,64 400 "--ez falha true" 18; ruim=$r0
+if [ -n "$SO" ]; then [ $ruim = 0 ]; exit; fi
 if grep -qE ">(63|64)&#9;(Moqueca de polvo|File ao funghi|Lasanha de camarao)" salao.txt; then echo "ERRO pedido que não foi entrou na lista"; exit 1; fi; echo "OK envio com erro não entra na lista"
 adb shell cat /data/data/$P/files/diario.txt | tail -60 | sed "s/^/DIARIO /"
 [ $ruim = 0 ]; echo "OK lê quem lança rápido"

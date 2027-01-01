@@ -4,7 +4,7 @@ on:
     branches: [main, relogio-na-tela]
     paths: ["relogio/**", ".github/workflows/relogio.yml"]
   workflow_dispatch:
-    inputs: { api: { description: "Versão do Android simulado", default: "34" } }
+    inputs: { api: { description: "Versão do Android simulado", default: "34" }, so: { description: "Só estes casos de dedos rápidos", default: "" } }
 permissions: { contents: write }
 jobs:
   apk:
@@ -45,6 +45,7 @@ jobs:
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: gh release download --pattern relogio.apk --dir antiga || true
       - name: Testar num Android simulado
+        env: { SO: "${{ inputs.so }}" }
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ inputs.api || 34 }}
@@ -54,9 +55,9 @@ jobs:
           script: bash relogio/fluxo/teste.sh
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "telas-${{ inputs.api || 34 }}", path: "*.png" }
+        with: { name: "telas-${{ inputs.api || 34 }}${{ inputs.so && '-rapido' }}", path: "*.png" }
       - name: Guardar os prints no ramo de teste
-        if: always() && github.ref != 'refs/heads/main' && (inputs.api || '34') == '34'
+        if: always() && github.ref != 'refs/heads/main' && (inputs.api || '34') == '34' && !inputs.so
         run: |
           mkdir -p relogio/telas && mogrify -resize 1000x -format jpg *.png 2>/dev/null || (sudo apt-get install -y -q imagemagick && mogrify -resize 1000x -format jpg *.png)
           mv *.jpg relogio/telas/ && git config user.name robo && git config user.email robo@users.noreply.github.com
