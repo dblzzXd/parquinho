@@ -227,7 +227,7 @@ final class Regras {
     static Qual qual(List<Pedaco> l) {
         java.util.Set<String> t = new java.util.HashSet<>();
         int teclas = 0;
-        boolean enviar = false, mesa = false, mesas = false, numero = false, envio = false, itens = false, sucesso = false, erro = false;
+        boolean enviar = false, mesa = false, mesas = false, numero = false, envio = false, itens = false, sucesso = false, erro = false, quantidade = false;
         for (Pedaco p : l) {
             String c = simples(p.texto);
             if (c.contains("senha") || c.matches("[*•●]{2,}")) return Qual.SENHA;
@@ -239,12 +239,13 @@ final class Regras {
             numero |= c.contains("numero da mesa");
             envio |= c.startsWith("envio de pedido");
             itens |= c.startsWith("itens");
+            quantidade |= c.startsWith("quantidade") || c.matches("\\d{1,3}[.,]\\d"); // também tem teclado: "1" e "1.0"
             sucesso |= c.contains("sucesso") && c.length() < 60;
             erro |= c.length() < 120 && deuErro(c);
         }
         if (envio) return erro ? Qual.FALHOU : sucesso ? Qual.ENVIADO : Qual.OUTRA; // sem uma coisa nem outra, ainda não respondeu
         if (numero || teclas >= 9 && mesa) return Qual.NUMERO;
-        if (teclas >= 9) return Qual.SENHA;
+        if (teclas >= 9) return quantidade ? Qual.OUTRA : Qual.SENHA;
         if (enviar && (itens || quantidades(l) > 0)) return Qual.ITENS;
         if (mesas) return Qual.ABERTAS;
         if (quantidades(l) > 0) { // linhas "1,000" sem hora, e sem nada da conta da mesa: é o pedido sendo montado, mesmo que o botão Enviar seja só um desenho

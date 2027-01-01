@@ -148,9 +148,17 @@ public class Tela extends Activity {
         setContentView(c);
     }
 
+    /** As teclas que o teste não usa, só para a tela ter a mesma cara. */
+    void teclado(LinearLayout c) {
+        LinearLayout r = new LinearLayout(this);
+        for (String s : new String[]{"1", "2", "3", "4", "5", "6", "7", "8", "9", "<<<", "0"}) { Button b = new Button(this); b.setText(s); r.addView(b, new LinearLayout.LayoutParams(0, -2, 1)); }
+        c.addView(r);
+    }
+
     void senha() {
         LinearLayout c = coluna("Atendente");
         TextView n = texto("");
+        teclado(c);
         c.addView(n); c.addView(texto("INSIRA A SENHA"));
         vai(c, "7", "digito", () -> n.append("*"));
         vai(c, "AVANÇAR", "entrar", vaiPara("grupos"));
@@ -174,6 +182,7 @@ public class Tela extends Activity {
     static String escolhendo = "";
     void quantidade() {
         LinearLayout c = coluna("Quantidade");
+        teclado(c);
         c.addView(texto("1")); c.addView(texto("1.0"));
         vai(c, "AVANÇAR", "quantos", () -> { escolhidos.add("1,000 " + escolhendo); Toast.makeText(this, "Item adicionado!", Toast.LENGTH_SHORT).show(); ir("grupos"); });
         setContentView(c);
