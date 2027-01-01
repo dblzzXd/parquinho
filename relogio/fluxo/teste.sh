@@ -125,6 +125,14 @@ adb shell input tap $(($3-160)) $(($2+($4-$2)*35/100)); sleep 2; foto 17b-tirou;
 adb install -r relogio-teste.apk; sleep 8; adb logcat -c; adb shell am start -W -S -n app.amado.falso/.Tela; sleep 5
 adb logcat -d -s RELOGIO | grep -q " ms"; echo "OK a leitura continua depois de atualizar"
 
+# banco: um registro recusado na fila não segura os outros nem impede de receber; e um tablet com a hora errada não perde o prato
+ag() { adb shell date +%s | tr -d '\r'; }
+R=/data/data/$P/shared_prefs/rede.xml; adb shell cat $R > rede.xml; python3 $B fila "$(ag)" rede.xml; adb push rede.xml /data/local/tmp/rede.xml > /dev/null
+adb shell "kill $(adb shell pidof $P | tr -d '\r'); cat /data/local/tmp/rede.xml > $R"; sleep 2; adb shell am start -W -n $P/.MainActivity; python3 $B adiantado "$(ag)"
+for i in $(seq 1 20); do if guardado | grep -q "Bobo adiantado"; then break; fi; sleep 4; done; guardado | grep -q "71.*Bobo adiantado"; echo "OK recebe mesmo com um envio recusado, e de tablet com a hora adiantada"
+python3 $B tem "Bobo da fila"; python3 $B nao "Ruim p/2"; echo "OK o registro recusado não segura os outros"
+adb shell cat $R | grep -q "Ruim" && { echo "ERRO o registro recusado ficou na fila"; exit 1; }; echo "OK a fila esvaziou"
+
 # o app reinicia e a internet cai: o pedido espera e vai depois
 adb shell kill $(adb shell pidof $P | tr -d '\r'); sleep 3; adb shell am start -W -n $P/.MainActivity; sleep 8
 adb shell cmd connectivity airplane-mode enable; sleep 4
@@ -143,7 +151,7 @@ corre() { # nome, mesas, intervalo, jeito do aplicativo, espera no fim
   for i in $(seq 1 90); do if adb logcat -d -s FALSO | grep -q "acabou="; then break; fi; sleep 1; done; sleep ${5:-3}; guardado > salao.txt; adb logcat -d -s FALSO | grep travou || true
   t=0; q=0; for m in $(echo "$2" | tr , ' '); do for p in "Moqueca de polvo p/2" "File ao funghi p/3" "Lasanha de camarao"; do t=$((t+1)); if grep -q ">$m&#9;$p" salao.txt; then q=$((q+1)); fi; done; done
   echo "RAPIDO $1, $3 ms: $q de $t pratos na mesa certa"; echo "RAPIDO telas: $(adb logcat -d -s RELOGIO | grep -oE '[A-Z]+ [0-9]+ ms' | cut -d' ' -f1 | sort | uniq -c | tr -s ' ' | tr '\n' ';')"
-  if [ $q -lt $t ]; then ruim=1; fi
+  if [ $q -lt $t ]; then ruim=1; echo "TRACO $1, $3 ms"; grep -oE ">[0-9?]*&#9;[^&]*" salao.txt | tr '\n' ' ' || true; echo; adb logcat -d -v time -s RELOGIO | grep -E "passo|[A-Z] [0-9]+ ms" | cut -c7-18,40-110 | tail -150 | sed 's/^/TR /'; fi
 }
 # o Android simulado vem com as animações desligadas; os tablets não
 for k in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $k 1; done
