@@ -254,7 +254,7 @@ public class Leitor extends AccessibilityService {
     private static int telaDe(AccessibilityNodeInfo n, List<Regras.Pedaco> l) {
         if (n == null) return 0;
         AccessibilityWindowInfo w = n.getWindow();
-        AccessibilityNodeInfo r = w == null ? null : Build.VERSION.SDK_INT >= 33 ? w.getRoot(JUNTO) : w.getRoot();
+        AccessibilityNodeInfo r = w == null ? null : raiz(w);
         if (r == null) { r = n; for (int i = 0; i < 40; i++) { AccessibilityNodeInfo p = r.getParent(); if (p == null) break; r = p; } }
         int[] conta = {TETO, 0};
         junta(r, l, conta, 0);
@@ -481,18 +481,29 @@ public class Leitor extends AccessibilityService {
 
     /** Do Android 13 em diante: até 50 pedaços da tela numa resposta só. Sem o "não interrompa", cada pedaço vira uma pergunta, e cada pergunta espera o aplicativo de pedidos. */
     private static final int JUNTO = AccessibilityNodeInfo.FLAG_PREFETCH_DESCENDANTS_HYBRID | AccessibilityNodeInfo.FLAG_PREFETCH_UNINTERRUPTIBLE;
-    private static AccessibilityNodeInfo filho(AccessibilityNodeInfo n, int i) { return Build.VERSION.SDK_INT >= 33 ? n.getChild(i, JUNTO) : n.getChild(i); }
+    /** O Android 13, o 15 e o 16 às vezes dão erro por dentro ao buscar os pedaços juntos (NullPointerException em AccessibilityInteractionClient). Antes isso derrubava o app no meio do pedido. */
+    private static AccessibilityNodeInfo filho(AccessibilityNodeInfo n, int i) {
+        if (Build.VERSION.SDK_INT >= 33) try { return n.getChild(i, JUNTO); } catch (NullPointerException e) { /* tenta do jeito simples */ }
+        try { return n.getChild(i); } catch (NullPointerException e) { return null; }
+    }
+    private AccessibilityNodeInfo raiz() {
+        if (Build.VERSION.SDK_INT >= 33) try { clearCache(); return getRootInActiveWindow(JUNTO); } catch (NullPointerException e) { /* idem */ } // clearCache: o Android guarda uma cópia da tela, que pode ser de antes do último toque
+        return getRootInActiveWindow();
+    }
+    private static AccessibilityNodeInfo raiz(AccessibilityWindowInfo w) {
+        if (Build.VERSION.SDK_INT >= 33) try { return w.getRoot(JUNTO); } catch (NullPointerException e) { /* idem */ }
+        return w.getRoot();
+    }
 
     /** As telas do aplicativo de pedidos. Primeiro a que está em uso: o Android troca essa na hora, e a lista de janelas só depois que a animação acaba. */
     private List<AccessibilityNodeInfo> raizes() {
         List<AccessibilityNodeInfo> l = new ArrayList<>();
         // do Android 13 em diante, pede vários pedaços da tela de uma vez: menos idas e vindas
-        if (Build.VERSION.SDK_INT >= 33) clearCache(); // o Android guarda uma cópia da tela, que pode ser de antes do último toque
-        AccessibilityNodeInfo r = Build.VERSION.SDK_INT >= 33 ? getRootInActiveWindow(JUNTO) : getRootInActiveWindow();
+        AccessibilityNodeInfo r = raiz();
         if (r != null && r.getPackageName() != null && app.contentEquals(r.getPackageName())) { l.add(r); return l; }
         for (AccessibilityWindowInfo w : getWindows()) { // da janela de cima para a de baixo
             if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
-            r = Build.VERSION.SDK_INT >= 33 ? w.getRoot(JUNTO) : w.getRoot();
+            r = raiz(w);
             if (r != null && r.getPackageName() != null && app.contentEquals(r.getPackageName())) l.add(r);
         }
         return l;
