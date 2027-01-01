@@ -141,6 +141,8 @@ corre() { # nome, mesas, intervalo, jeito do aplicativo, espera no fim
 corre "telas que deslizam" 31,32,33 700; corre "telas que deslizam" 27,28,29 300; corre "telas que deslizam" 36,37,39 130
 corre "sem avisar os toques" 40,42,43 700 "--ez surdo true"; corre "sem avisar os toques" 15,16,17 400 "--ez surdo true"
 corre "mesma janela" 18,19,20 300 "--ez uma true"; corre "mesma janela" 24,26,30 130 "--ez uma true"
+# os títulos das telas não aparecem para o app, ou vêm diferentes
+corre "sem títulos" 7,10,16 300 "--ez semTitulo true"; corre "sem títulos e sem os toques" 44,47,1 700 "--ez semTitulo true --ez surdo true"
 # o "Sucesso" nunca é visto: depois da espera, o pedido entra assim mesmo
 corre "sem Sucesso" 4,6,8 300 "--ez calado true" 18; corre "sem Sucesso e sem os toques" 2,12,14 700 "--ez calado true --ez surdo true" 18
 grep -E ">(\?|)&#9;" salao.txt || true

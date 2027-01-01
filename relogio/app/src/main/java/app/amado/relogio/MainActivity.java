@@ -40,7 +40,7 @@ public class MainActivity extends Activity {
     private GridLayout limites;
     private TextView analista, movimento, rede;
     private EditText senha;
-    private Button app, leitura, juntar;
+    private Button app, leitura, juntar, bateria;
 
     private int dp(int v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics())); }
 
@@ -87,6 +87,7 @@ public class MainActivity extends Activity {
         c.setOrientation(LinearLayout.VERTICAL);
         c.setPadding(dp(24), dp(96), dp(24), dp(40)); // em cima fica o relógio
         c.addView(texto("Relógio na tela", 40, true));
+        c.addView(texto("Versão " + BuildConfig.VERSION_NAME, 16, false));
         estado = texto("", 18, false);
         c.addView(estado, linha(dp(8)));
         liga = botao(v -> aperta());
@@ -99,6 +100,12 @@ public class MainActivity extends Activity {
         c.addView(leitura, linha(dp(12)));
         app = botao(v -> escolheApp());
         c.addView(app, linha(dp(10)));
+        bateria = botao(v -> { // alguns tablets fecham o app para economizar, e a leitura para no meio do serviço
+            try { startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + getPackageName()))); }
+            catch (RuntimeException e) { startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
+        });
+        pinta(bateria, "Não deixar a bateria fechar o app", true);
+        c.addView(bateria, linha(dp(10)));
         c.addView(texto("Movimento da casa", 24, true), linha(dp(20)));
         movimento = texto("", 16, false);
         c.addView(movimento, linha(dp(2)));
@@ -222,7 +229,7 @@ public class MainActivity extends Activity {
 
     private void mostraLido() {
         Memoria.pratos(this); // traz os últimos lançamentos guardados
-        String tudo = "Últimos lançamentos:\n" + (Memoria.ultimos.isEmpty() ? "nenhum ainda" : String.join("\n", Memoria.ultimos)) + "\n\nPassos da leitura, do mais novo para o mais antigo:\n" + Leitor.passos() + "\n\nA última leitura levou " + Memoria.gasto + " milésimos de segundo.\n\nÚltima tela lida:\n" + (Memoria.lido.isEmpty() ? "nenhuma ainda" : Memoria.lidoResumo + "\n\n" + Memoria.lido);
+        String tudo = "Versão " + BuildConfig.VERSION_NAME + "\n\nÚltimos lançamentos:\n" + (Memoria.ultimos.isEmpty() ? "nenhum ainda" : String.join("\n", Memoria.ultimos)) + "\n\nPassos da leitura, do mais novo para o mais antigo:\n" + Leitor.passos() + "\n\nA última leitura levou " + Memoria.gasto + " milésimos de segundo.\n\nÚltima tela lida:\n" + (Memoria.lido.isEmpty() ? "nenhuma ainda" : Memoria.lidoResumo + "\n\n" + Memoria.lido);
         String t = tudo;
         new AlertDialog.Builder(this).setTitle("O que foi lido").setMessage(t).setPositiveButton("Fechar", null)
                 .setNeutralButton("Copiar", (d, i) -> getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("leitura", t))).show();
@@ -254,6 +261,7 @@ public class MainActivity extends Activity {
         pinta(segundos, Ajustes.segundos(this) ? "Segundos: aparecendo" : "Segundos: escondidos", Ajustes.segundos(this));
         for (int i = 0; i < limites.getChildCount(); i++) { Button x = (Button) limites.getChildAt(i); pinta(x, nomeMovimento((Integer) x.getTag()), (Integer) x.getTag() == Ajustes.movimento(this)); }
         movimento.setText(Memoria.movimento(this) + (Ajustes.movimento(this) == 0 ? ". No automático, ele conta as mesas quando alguém abre Conta no iMenu." : "."));
+        bateria.setVisibility(getSystemService(android.os.PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()) ? View.GONE : View.VISIBLE);
         boolean junto = Rede.junto(this);
         rede.setText(Rede.estado(this) + (junto ? "" : " Digite a senha do Em falta para juntar. Os tablets trocam só mesa, prato e hora."));
         senha.setVisibility(junto ? View.GONE : View.VISIBLE);

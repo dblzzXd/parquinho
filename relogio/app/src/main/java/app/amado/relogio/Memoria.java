@@ -42,6 +42,8 @@ final class Memoria {
     /* ---------- guardar ---------- */
     private static SharedPreferences pasta(Context c) { return c.getSharedPreferences("salao", Context.MODE_PRIVATE); }
 
+    private static SharedPreferences historico(Context c) { return c.getSharedPreferences("lancamentos", Context.MODE_PRIVATE); }
+
     private static void carrega(Context c) {
         if (carregou) return;
         carregou = true;
@@ -54,7 +56,7 @@ final class Memoria {
             avisado.put(i.chave(), Integer.parseInt(p[4]));
         } catch (RuntimeException e) { /* linha estragada */ }
         for (String s : pasta(c).getStringSet("faltou", new HashSet<>())) try { String[] p = s.split("\t"); faltou.put(p[0], LocalDateTime.parse(p[1])); } catch (RuntimeException e) { /* linha estragada */ }
-        for (String s : pasta(c).getString("ultimos", "").split("\n")) if (!s.isEmpty()) ultimos.addLast(s);
+        for (String s : historico(c).getString("ultimos", "").split("\n")) if (!s.isEmpty()) ultimos.addLast(s);
         for (String s : pasta(c).getStringSet("fechadas", new HashSet<>())) try { String[] p = s.split("\t"); fechada.put(p[0], LocalDateTime.parse(p[1])); } catch (RuntimeException e) { /* linha estragada */ }
     }
 
@@ -68,7 +70,8 @@ final class Memoria {
         for (Map.Entry<String, LocalDateTime> e : faltou.entrySet()) q.add(e.getKey() + "\t" + e.getValue());
         for (Map.Entry<String, LocalDateTime> e : fechada.entrySet()) f.add(e.getKey() + "\t" + e.getValue());
         for (Regras.Item i : vistos.values()) p.add(i.mesa + "\t" + i.nome + "\t" + i.hora + "\t" + i.base + "\t" + avisado.getOrDefault(i.chave(), 0));
-        pasta(c).edit().putStringSet("pratos", p).putStringSet("fechadas", f).putStringSet("faltou", q).putString("ultimos", String.join("\n", ultimos)).remove("mesas").apply();
+        pasta(c).edit().putStringSet("pratos", p).putStringSet("fechadas", f).putStringSet("faltou", q).remove("mesas").apply();
+        historico(c).edit().putString("ultimos", String.join("\n", ultimos)).apply();
     }
 
     /* ---------- movimento ---------- */
@@ -96,6 +99,7 @@ final class Memoria {
         if (inteira) { // o que não está nela já fechou. A lista pode ter uns minutos: prato novo de outro tablet não sai por causa dela
             LocalDateTime ate = desde.minusMinutes(5);
             for (Regras.Item i : new ArrayList<>(vistos.values())) if (!i.mesa.isEmpty() && !nums.contains(i.mesa) && i.hora.isBefore(ate)) { vistos.remove(i.chave()); fechada.put(i.mesa, ate); }
+            faltou.entrySet().removeIf(e -> !e.getKey().isEmpty() && !nums.contains(e.getKey()) && e.getValue().isBefore(ate)); // mesa fechada: não há mais o que conferir
         }
         guarda(c);
     }

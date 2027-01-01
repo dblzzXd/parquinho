@@ -220,17 +220,34 @@ final class Regras {
 
     /* ---------- que tela do iMenu é esta ---------- */
     enum Qual { SENHA, NUMERO, PRODUTOS, ITENS, ENVIADO, FALHOU, ABERTAS, OUTRA }
+    /**
+     * O título da tela ajuda, mas não é obrigatório: se ele vier diferente ou escondido, vale o jeito da tela (teclado, botão Enviar, linhas "1,000").
+     * Na dúvida, teclado é senha: nada dele é usado nem guardado.
+     */
     static Qual qual(List<Pedaco> l) {
         java.util.Set<String> t = new java.util.HashSet<>();
-        for (Pedaco p : l) { String c = simples(p.texto); if (c.contains("senha")) return Qual.SENHA; t.add(c); } // senha: nada desta tela é usado nem guardado
-        if (t.contains("envio de pedido")) {
-            for (String c : t) if (deuErro(c)) return Qual.FALHOU;
-            for (String c : t) if (c.contains("sucesso")) return Qual.ENVIADO;
-            return Qual.OUTRA; // ainda sem resposta
+        int teclas = 0;
+        boolean enviar = false, mesa = false, mesas = false, numero = false, envio = false, itens = false, sucesso = false, erro = false;
+        for (Pedaco p : l) {
+            String c = simples(p.texto);
+            if (c.contains("senha") || c.matches("[*•●]{2,}")) return Qual.SENHA;
+            if (!t.add(c)) continue;
+            if (c.matches("\\d")) teclas++;
+            enviar |= c.startsWith("enviar") && c.length() < 20;
+            mesa |= c.matches("mesa( \\d{1,4})?");
+            mesas |= c.startsWith("mesas abertas");
+            numero |= c.contains("numero da mesa");
+            envio |= c.startsWith("envio de pedido");
+            itens |= c.startsWith("itens");
+            sucesso |= c.contains("sucesso") && c.length() < 60;
+            erro |= c.length() < 120 && deuErro(c);
         }
-        if (t.contains("numero da mesa")) return Qual.NUMERO;
-        if (t.contains("itens") && t.contains("enviar")) return Qual.ITENS;
-        if (t.contains("mesas abertas")) return Qual.ABERTAS;
+        if (envio) return erro ? Qual.FALHOU : sucesso ? Qual.ENVIADO : Qual.OUTRA; // sem uma coisa nem outra, ainda não respondeu
+        if (numero || teclas >= 9 && mesa) return Qual.NUMERO;
+        if (teclas >= 9) return Qual.SENHA;
+        if (enviar && (itens || quantidades(l) > 0)) return Qual.ITENS;
+        if (mesas) return Qual.ABERTAS;
+        if (sucesso && !erro && t.size() <= 3) return Qual.ENVIADO; // um recado pequeno, só com "Sucesso" e OK
         if (t.contains("produtos")) return Qual.PRODUTOS;
         return Qual.OUTRA;
     }

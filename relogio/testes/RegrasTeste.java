@@ -78,6 +78,10 @@ sim("situação do prato", (Regras.situacao(68, 60) + "/" + Regras.situacao(60, 
         sim("envio que deu erro ou ainda espera", Regras.qual(tela("Envio de Pedido", "Erro ao conectar", "OK")) == Regras.Qual.FALHOU && Regras.qual(tela("Envio de Pedido", "Não enviado com sucesso", "OK")) == Regras.Qual.FALHOU && Regras.qual(tela("Envio de Pedido", "Aguarde")) == Regras.Qual.OUTRA);
         List<Regras.Item> sm = List.of(new Regras.Item("", "Camarao, lula, polvo, la p/3", AGORA, false), new Regras.Item("5", "Moqueca p/2", AGORA, false));
         sim("Mesa ? vira a mesa certa", Regras.semMesa(sm, new Regras.Item("7", inteiroP(), AGORA.minusMinutes(1), false)) == sm.get(0) && Regras.semMesa(sm, new Regras.Item("7", "Moqueca p/2", AGORA, false)) == null && Regras.semMesa(sm, new Regras.Item("7", inteiroP(), AGORA.minusMinutes(9), false)) == null);
+        sim("telas reconhecidas mesmo sem título", Regras.qual(tela("1|2|3", "4|5|6", "7|8|9", "<<<|0", "22", "Mesa 22", "VOLTAR|AVANÇAR")) == Regras.Qual.NUMERO
+                && Regras.qual(tela("1,000 AGUA S/GAS|R$ 8,00|X", "VOLTAR|ENVIAR")) == Regras.Qual.ITENS && Regras.qual(tela("Sucesso", "OK")) == Regras.Qual.ENVIADO);
+        sim("teclado sem mesa é tratado como senha", Regras.qual(tela("Atendente", "1|2|3", "4|5|6", "7|8|9", "<<<|0", "VOLTAR|AVANÇAR")) == Regras.Qual.SENHA && Regras.qual(tela("1|2", "****")) == Regras.Qual.SENHA);
+        sim("a Detalhada não se confunde com outra tela", Regras.qual(im) == Regras.Qual.OUTRA && Regras.qual(im2) == Regras.Qual.OUTRA);
         List<Regras.Pedaco> ab = tela("Mesas Abertas", "MESA 7 ( )", "MESA 42 (FULANO)", "MESA 100 ( )", "VOLTAR");
         sim("mesas abertas, sem o nome do cliente", Regras.qual(ab) == Regras.Qual.ABERTAS && Regras.mesas(ab).toString().equals("[7, 42, 100]"));
         sim("viagem fora do salão", !Regras.salao("101") && !Regras.salao("299") && Regras.salao("47"));

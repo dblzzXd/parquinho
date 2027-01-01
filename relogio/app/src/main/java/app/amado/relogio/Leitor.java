@@ -95,6 +95,17 @@ public class Leitor extends AccessibilityService {
         for (CharSequence t : e.getText()) if (t != null && Regras.simples(t.toString()).contains(s)) return true;
         return false;
     }
+    /** O que está escrito no botão tocado. Um quadro com ícone e legenda traz vários textos: vale a palavra conhecida. */
+    private static String botao(AccessibilityEvent e) {
+        for (CharSequence t : e.getText()) if (t != null) { String s = Regras.simples(t.toString()); if (s.equals("pedido") || s.startsWith("enviar") || s.equals("avancar") || s.equals("+")) return s; }
+        if (!e.getText().isEmpty() && e.getText().get(0) != null) return e.getText().get(0).toString();
+        return e.getContentDescription() == null ? "" : e.getContentDescription().toString(); // botão que é só um desenho
+    }
+    /** Procurar a mesa a cada texto que muda custa caro ao aplicativo de pedidos: só quando a pessoa pode estar digitando o número. */
+    private boolean podeSerNumero() {
+        if (qual == Regras.Qual.SENHA || qual == Regras.Qual.ABERTAS) return false;
+        return qual == Regras.Qual.NUMERO || !ouve || teclas.juntando() || mesa.isEmpty() && (qual == Regras.Qual.OUTRA || qual == Regras.Qual.ENVIADO);
+    }
     private static boolean erro(AccessibilityEvent e) { for (CharSequence t : e.getText()) if (t != null && Regras.deuErro(t.toString())) return true; return false; }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
@@ -104,8 +115,8 @@ public class Leitor extends AccessibilityService {
         switch (e.getEventType()) {
             case AccessibilityEvent.TYPE_VIEW_CLICKED:
                 boolean senha = qual == Regras.Qual.SENHA; // só procura preço, que tecla de senha não tem: quem é rápido já pode estar tocando no produto
-                if (!e.getText().isEmpty()) {
-                    String um = String.valueOf(e.getText().get(0)), b = Regras.simples(um);
+                String um = botao(e), b = Regras.simples(um);
+                if (!b.isEmpty()) {
                     boolean pediu = b.equals("pedido");
                     ouve = true;
                     if (senha && !pediu) teclas.para();
@@ -113,7 +124,7 @@ public class Leitor extends AccessibilityService {
                     if (m != null) { mesa = m; viuMesa = avancou = SystemClock.uptimeMillis(); passo("mesa pelos toques"); }
                     // Pedido e Enviar valem mesmo com a tela da senha ainda marcada: a leitura pode estar atrasada
                     if (pediu) { pedindo = false; mesa = ""; fundo.post(this::limpa); passo("toque em Pedido"); }
-                    else if (b.equals("enviar")) { AccessibilityNodeInfo n = e.getSource(); String de = mesa; fundo.post(() -> tocouEnviar(de, n)); }
+                    else if (b.startsWith("enviar")) { AccessibilityNodeInfo n = e.getSource(); String de = mesa; fundo.post(() -> tocouEnviar(de, n)); }
                     else if (!senha && b.equals("+")) { pedindo = false; fundo.post(this::limpa); passo("toque em +"); }
                     else if (!senha && m == null && b.equals("avancar")) { AccessibilityNodeInfo n = e.getSource(); fundo.post(() -> avancouSemMesa(n)); } // os toques não deram a mesa: olha a tela que está saindo
                 }
@@ -142,13 +153,13 @@ public class Leitor extends AccessibilityService {
                 if (senha) return;
                 break;
             case AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED:
-                if (tem(e, "envio de pedido") && tem(e, "sucesso") && !erro(e)) { String m = mesa; passo("Sucesso pelo aviso"); qual = Regras.Qual.ENVIADO; fundo.post(() -> enviou(m)); return; } // a mesa deste instante: quem é rápido já vai começar outra
+                if (tem(e, "sucesso") && !erro(e) && (tem(e, "envio de pedido") || e.getText().size() <= 3)) { String m = mesa; passo("Sucesso pelo aviso"); qual = Regras.Qual.ENVIADO; fundo.post(() -> enviou(m)); return; } // a mesa deste instante: quem é rápido já vai começar outra
                 espera = TELA_NOVA;
                 telaNova = true;
                 break;
             case AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED:
                 // quem digita rápido sai da tela antes da leitura: pega "Mesa 22" na hora em que o texto muda
-                if (qual != Regras.Qual.SENHA && qual != Regras.Qual.ABERTAS && (qual == Regras.Qual.NUMERO || (e.getContentChangeTypes() & AccessibilityEvent.CONTENT_CHANGE_TYPE_TEXT) != 0) && SystemClock.uptimeMillis() > pausaAte) {
+                if (podeSerNumero() && (qual == Regras.Qual.NUMERO || (e.getContentChangeTypes() & AccessibilityEvent.CONTENT_CHANGE_TYPE_TEXT) != 0) && SystemClock.uptimeMillis() > pausaAte) {
                     String m = mesaDentro(e.getSource(), new int[]{40});
                     if (m != null && SystemClock.uptimeMillis() - avancou > 500) { mesa = m; viuMesa = SystemClock.uptimeMillis(); }
                 }
@@ -316,6 +327,7 @@ public class Leitor extends AccessibilityService {
         long a = SystemClock.uptimeMillis();
         List<String> l = junto();
         boolean tudo = completo();
+        if (l.isEmpty() && m.isEmpty() && !pedindo) return; // um "Sucesso" de outra coisa
         if (l.isEmpty() && a - enviouEm < 5000) return; // o mesmo "Sucesso", visto de novo
         enviouEm = a;
         limpa();
@@ -373,7 +385,7 @@ public class Leitor extends AccessibilityService {
                     java.time.LocalDateTime desde = abertasDesde;
                     if (!ms.isEmpty()) tela.post(() -> { Memoria.abriuLista(this, todas, total, inteira, desde); if (Servico.agora != null) Servico.agora.redesenha(); });
                 } else if (q == Regras.Qual.OUTRA) {
-                    for (Regras.Pedaco p : l) { String s = Regras.simples(p.texto); if (s.startsWith("conectando")) conectando = true; else if (s.equals("grupos")) passouItens = false; }
+                    for (Regras.Pedaco p : l) { String s = Regras.simples(p.texto); if ((s.startsWith("conectando") || s.startsWith("enviando") || s.startsWith("aguarde"))) conectando = true; else if (s.equals("grupos")) passouItens = false; }
                     if (!ouve && conectando && passouItens && envio == null && comeco - saiuItens < 3000) { passo("Conectando depois de Itens"); espera(mesa); } // não contou o toque em Enviar, mas está enviando
                     t = Regras.entende(l, Memoria.agora());
                 }
