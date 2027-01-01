@@ -91,6 +91,7 @@ sim("situação do prato", (Regras.situacao(68, 60) + "/" + Regras.situacao(60, 
         sim("servidor adiantado", igual(Regras.acerto(List.of(det), List.of(lan), AGORA, 0, false), 17, 1) && Regras.acerto(List.of(det), List.of(lan), AGORA, 17, true) == null
                 && igual(Regras.acerto(List.of(novo), List.of(), AGORA, 0, false), 15, 0) && Regras.acerto(List.of(novo), List.of(), AGORA, 17, true) == null
                 && Regras.acerto(List.of(det, det), List.of(lan), AGORA, 0, false) == null && Regras.acerto(List.of(det), List.of(), AGORA, 0, false) == null && Regras.acerto(List.of(det), List.of(lan), AGORA, 0, true) == null);
+        sim("33 mesas no salão", Regras.MESAS == 33 && Regras.contaVaga("23") && Regras.contaVaga("47") && !Regras.contaVaga("27") && !Regras.contaVaga("1") && !Regras.contaVaga("101"));
         sim("linhas da tela Itens", Regras.quantidades(it1) == 3 && Regras.quantidades(it2) == 3);
         sim("envio com sucesso", Regras.qual(tela("Envio de Pedido", "Sucesso", "OK")) == Regras.Qual.ENVIADO && Regras.qual(tela("Envio de Pedido", "Enviado com sucesso!", "OK")) == Regras.Qual.ENVIADO);
         sim("envio que deu erro ou ainda espera", Regras.qual(tela("Envio de Pedido", "Erro ao conectar", "OK")) == Regras.Qual.FALHOU && Regras.qual(tela("Envio de Pedido", "Não enviado com sucesso", "OK")) == Regras.Qual.FALHOU && Regras.qual(tela("Envio de Pedido", "Aguarde")) == Regras.Qual.OUTRA);

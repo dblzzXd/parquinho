@@ -85,7 +85,7 @@ final class Memoria {
         String nome = b == 40 ? "Tranquilo" : b == 60 ? "Quase cheio" : "Lotado";
         return Ajustes.movimento(c) > 0 ? nome + ", escolhido por você. Prato em " + Regras.limite(b)
                 : v < 0 ? "Movimento ainda não contado. Prato em " + Regras.limite(b)
-                : nome + ", " + v + (v == 1 ? " mesa vaga" : " mesas vagas") + ". Prato em " + Regras.limite(b);
+                : nome + ", " + v + (v == 1 ? " vaga de " : " vagas de ") + Regras.MESAS + " mesas. Prato em " + Regras.limite(b);
     }
     /** O movimento foi escolhido à mão: vale também para o que já está na lista. */
     static void refazBase(Context c) { carrega(c); for (Regras.Item i : vistos.values()) i.base = base(c); for (Regras.Item i : tela) i.base = base(c); guarda(c); }
@@ -94,7 +94,7 @@ final class Memoria {
     static void abriuLista(Context c, List<String> nums, int total, boolean inteira, LocalDateTime desde) {
         carrega(c);
         int fora = 0;
-        for (String m : nums) if (!Regras.salao(m)) fora++;
+        for (String m : nums) if (!Regras.contaVaga(m)) fora++;
         abertas = Math.max(total, nums.size()) - fora;
         abertasEm = agora();
         Rede.movimento(abertas);
