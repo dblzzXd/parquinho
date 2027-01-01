@@ -196,7 +196,7 @@ final class Painel {
                 LinearLayout l = new LinearLayout(c);
                 l.setGravity(Gravity.CENTER_VERTICAL);
                 TextView t = texto(20, Color.WHITE, false);
-                t.setText(i.nome);
+                t.setText(Regras.bonito(i.nome));
                 l.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
                 l.addView(botao("Contar", v -> { Ajustes.trocaTipo(c, i.nome); redesenha(); }), margem(dp(10)));
                 lista.addView(l, abaixo(dp(8)));
@@ -234,7 +234,7 @@ final class Painel {
         LinearLayout meio = new LinearLayout(c);
         meio.setOrientation(LinearLayout.VERTICAL);
         TextView nome = texto(23, Color.WHITE, true), diz = texto(17, CINZA, false);
-        nome.setText(i.nome);
+        nome.setText(Regras.bonito(i.nome));
         nome.setMaxLines(2);
         nome.setEllipsize(TextUtils.TruncateAt.END);
         diz.setText(Regras.situacao(m, lim) + (i.mesa.isEmpty() ? ". Abra a Detalhada da mesa" : ""));

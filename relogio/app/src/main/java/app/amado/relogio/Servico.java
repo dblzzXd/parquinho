@@ -347,7 +347,7 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
             avisoMesa.mostra(v.mesa.isEmpty() ? "?" : v.mesa);
             avisoMesa.setContentDescription("Mesa " + v.mesa);
             avisoTempo.mostra(v.tempo);
-            avisoNome.setText(v.nome);
+            avisoNome.setText(Regras.bonito(v.nome));
             avisoTxt.setText(v.texto);
             if (crescido && !noAviso.equals(v.chave)) grande.troca(aviso);
             noAviso = v.chave;
