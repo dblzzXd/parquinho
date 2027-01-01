@@ -294,6 +294,7 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
         ZonedDateTime a = ZonedDateTime.now(Ajustes.BRASILIA);
         hora.mostra(a.format(Ajustes.segundos(this) ? HMS : HM));
         avisoHora.mostra(a.format(HM));
+        Memoria.decide(this);
         redesenha();
     }
 

@@ -177,7 +177,7 @@ final class Painel {
     private void monta(boolean salao, String nome, String sub, List<Regras.Item> itens, List<Regras.Item> fora) {
         LocalDateTime a = Memoria.agora();
         StringBuilder s = new StringBuilder(nome).append(salao ? a.getHour() * 60 + a.getMinute() : 0).append(sub).append(verFora).append(tocado).append(escolhendo).append(fora.size());
-        for (Regras.Item i : itens) s.append('\n').append(Memoria.rotulo(i)).append(i.chave()).append(i.minutos(a)).append(' ').append(Regras.limite(i));
+        for (Regras.Item i : itens) s.append('\n').append(Memoria.rotulo(c, i)).append(i.chave()).append(i.minutos(a)).append(' ').append(Regras.limite(i));
         if (aberto && assinatura.contentEquals(s)) return; // nada mudou: não mexe na rolagem
         assinatura = s.toString();
         if (aberto && salao != doSalao) { aberto = false; ilha.larga(); }
@@ -219,7 +219,7 @@ final class Painel {
 
     /** Pedido lido sem a mesa: o palpite num botão só e, se não for, todas as mesas. */
     private View qualMesa(LocalDateTime hora, int quantos) {
-        String p = Memoria.palpite(hora), pista = Memoria.pista(hora);
+        String p = Memoria.palpite(c, hora), pista = Memoria.pista(hora);
         boolean abre = hora.equals(escolhendo);
         LinearLayout l = new LinearLayout(c);
         l.setOrientation(LinearLayout.VERTICAL);
@@ -228,10 +228,11 @@ final class Painel {
         g.setStroke(dp(2), 0xFF6E6E6E);
         l.setBackground(g);
         TextView t = texto(21, Color.WHITE, true);
-        t.setText(String.format("De que mesa é o pedido das %02d:%02d?", hora.getHour(), hora.getMinute()));
+        boolean sozinho = !p.isEmpty() && Memoria.sabe(c);
+        t.setText(String.format(sozinho ? "O pedido das %02d:%02d vai para a mesa " + p : "De que mesa é o pedido das %02d:%02d?", hora.getHour(), hora.getMinute()));
         l.addView(t);
         TextView d = texto(17, CINZA, false);
-        d.setText((quantos == 1 ? "1 prato" : quantos + " pratos") + (pista.isEmpty() ? ". Não deu para ler o número." : ". Só deu para ler o começo: " + pista + "."));
+        d.setText((quantos == 1 ? "1 prato" : quantos + " pratos") + (pista.isEmpty() ? ". Não deu para ler o número." : ". Só deu para ler o começo: " + pista + ".") + (sozinho ? " Se não for, toque em É outra." : ""));
         d.setPadding(0, dp(5), 0, 0);
         l.addView(d);
         LinearLayout b = new LinearLayout(c);
@@ -281,7 +282,7 @@ final class Painel {
         mesa.setGravity(Gravity.CENTER);
         mesa.setBackground(redondo(fundo, 22));
         Numero n = new Numero(c, letra, dp(42));
-        n.mostra(Memoria.rotulo(i));
+        n.mostra(Memoria.rotulo(c, i));
         mesa.addView(n);
         LinearLayout.LayoutParams lm = new LinearLayout.LayoutParams(dp(104), dp(74));
         lm.rightMargin = dp(20);

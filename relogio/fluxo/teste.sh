@@ -217,3 +217,7 @@ if [ -n "$SO" ]; then [ $ruim = 0 ]; exit; fi
 if grep -qE ">(63|64)&#9;(Moqueca de polvo|File ao funghi|Lasanha de camarao)" salao.txt; then echo "ERRO pedido que não foi entrou na lista"; exit 1; fi; echo "OK envio com erro não entra na lista"
 adb shell cat /data/data/$P/files/diario.txt | tail -60 | sed "s/^/DIARIO /"
 [ $ruim = 0 ]; echo "OK lê quem lança rápido"
+# depois de 10 palpites certos, decide sozinho quando ninguém corrige em 5 minutos
+python3 $B aprendeu "$(ag)" aprendeu.xml; adb push aprendeu.xml /data/local/tmp/aprendeu.xml > /dev/null
+adb shell "kill $(adb shell pidof $P | tr -d '\r'); cat /data/local/tmp/aprendeu.xml > /data/data/$P/shared_prefs/salao.xml"; sleep 2; adb shell am start -W -n $P/.MainActivity
+for i in $(seq 1 30); do if guardado | grep -q ">15&#9;Moqueca de siri"; then break; fi; sleep 3; done; guardado | grep -q ">15&#9;Moqueca de siri"; echo "OK aprendeu e decidiu sozinho"

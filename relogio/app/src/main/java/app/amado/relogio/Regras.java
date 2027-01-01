@@ -387,10 +387,14 @@ final class Regras {
         return "";
     }
     /** De que mesa deve ser: a única que começa assim e ainda não pediu prato. Vazio se sobra mais de uma, ou nenhuma. */
-    static String deduz(String pista, java.util.Collection<String> jaPediram) {
-        String r = "";
-        if (!pista.isEmpty()) for (String x : todas()) if (x.startsWith(pista) && !jaPediram.contains(x)) { if (!r.isEmpty()) return ""; r = x; }
-        return r;
+    static String deduz(String pista, java.util.Collection<String> jaPediram) { return deduz(pista, jaPediram, 0); }
+    /** pracas: as deste tablet. Se sobra mais de uma mesa no salão, mas só uma nas praças dele, é essa. */
+    static String deduz(String pista, java.util.Collection<String> jaPediram, int pracas) {
+        if (pista.isEmpty()) return "";
+        List<String> l = new ArrayList<>();
+        for (String x : todas()) if (x.startsWith(pista) && !jaPediram.contains(x)) l.add(x);
+        if (l.size() > 1 && pracas != 0) l.removeIf(x -> praca(x) == 0 || !naPraca(x, pracas));
+        return l.size() == 1 ? l.get(0) : "";
     }
     /** Quais praças um tablet mostra: um bit para cada; 0 são todas. Mesa que não está no mapa e "Mesa ?" aparecem sempre, para ninguém perder prato. */
     static boolean naPraca(String mesa, int quais) { int p = praca(mesa); return quais == 0 || p == 0 || (quais >> (p - 1) & 1) == 1; }
