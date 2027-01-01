@@ -152,7 +152,7 @@ final class Memoria {
 
     private static void anota(Context c, Regras.Item i, boolean novo) {
         Regras.Item velho = igual(i);
-        if (velho == null) { // estava como "Mesa ?": agora se sabe a mesa
+        if (velho == null && !novo) { // estava como "Mesa ?" e a Detalhada mostrou a mesa. Num pedido novo, não: duas mesas podem pedir o mesmo prato
             Regras.Item x = Regras.semMesa(vistos.values(), i);
             if (x != null) {
                 i.base = x.base;
