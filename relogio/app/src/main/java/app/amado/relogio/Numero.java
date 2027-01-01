@@ -38,7 +38,7 @@ final class Numero extends View {
         float x = 0;
         for (char c : s.toCharArray()) {
             Path p = new Path();
-            float a = sinal(p, c), vaga = fixo && c >= '0' && c <= '9' ? 78 : a;
+            float a = sinal(p, c), vaga = fixo && c >= '0' && c <= '9' ? 73 : a;
             desenho.addPath(p, x + (vaga - a) / 2, 0);
             x += vaga + VAO;
         }

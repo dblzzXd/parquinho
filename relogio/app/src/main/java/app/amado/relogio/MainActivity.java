@@ -3,8 +3,6 @@ package app.amado.relogio;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -34,13 +32,13 @@ import java.util.function.IntConsumer;
 
 /** Tela de ajustes: liga e desliga, movimento da casa, tamanho e segundos. */
 public class MainActivity extends Activity {
-    private static final int LIGADO = Color.WHITE, APAGADO = Color.BLACK;
+    private static final int LIGADO = Color.WHITE, APAGADO = 0xFF242424;
     private Button liga, segundos;
     private TextView estado;
-    private GridLayout limites;
-    private TextView analista, movimento, rede;
+    private GridLayout limites, pracas;
+    private TextView analista, movimento, rede, praca;
     private EditText senha;
-    private Button app, leitura, juntar;
+    private Button app, leitura, juntar, bateria;
 
     private int dp(int v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics())); }
 
@@ -60,6 +58,7 @@ public class MainActivity extends Activity {
         b.setTypeface(Ajustes.letra(this, true));
         b.setMinHeight(dp(68));
         b.setStateListAnimator(null);
+        Ilha.afunda(b);
         b.setOnClickListener(f);
         return b;
     }
@@ -68,7 +67,7 @@ public class MainActivity extends Activity {
         b.setText(s);
         GradientDrawable g = new GradientDrawable();
         g.setColor(on ? LIGADO : APAGADO);
-        g.setStroke(dp(2), Color.WHITE);
+        g.setCornerRadius(dp(34));
         b.setBackground(g);
         b.setTextColor(on ? Color.BLACK : Color.WHITE);
         b.setSelected(on);
@@ -87,6 +86,7 @@ public class MainActivity extends Activity {
         c.setOrientation(LinearLayout.VERTICAL);
         c.setPadding(dp(24), dp(96), dp(24), dp(40)); // em cima fica o relógio
         c.addView(texto("Relógio na tela", 40, true));
+        c.addView(texto("Versão " + BuildConfig.VERSION_NAME, 16, false));
         estado = texto("", 18, false);
         c.addView(estado, linha(dp(8)));
         liga = botao(v -> aperta());
@@ -99,6 +99,18 @@ public class MainActivity extends Activity {
         c.addView(leitura, linha(dp(12)));
         app = botao(v -> escolheApp());
         c.addView(app, linha(dp(10)));
+        bateria = botao(v -> { // alguns tablets fecham o app para economizar, e a leitura para no meio do serviço
+            try { startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + getPackageName()))); }
+            catch (RuntimeException e) { startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
+        });
+        pinta(bateria, "Não deixar a bateria fechar o app", true);
+        c.addView(bateria, linha(dp(10)));
+        c.addView(texto("Praças deste tablet", 24, true), linha(dp(20)));
+        praca = texto("", 16, false);
+        c.addView(praca, linha(dp(2)));
+        pracas = grade(new int[]{0, 1, 2, 3, 4}, p -> { Ajustes.de(this).edit().putInt("pracas", Regras.trocaPraca(Ajustes.pracas(this), p)).commit(); Memoria.trocouPraca(this); if (Servico.agora != null) Servico.agora.redesenha(); });
+        pracas.setColumnCount(5);
+        c.addView(pracas, linha(dp(6)));
         c.addView(texto("Movimento da casa", 24, true), linha(dp(20)));
         movimento = texto("", 16, false);
         c.addView(movimento, linha(dp(2)));
@@ -121,10 +133,10 @@ public class MainActivity extends Activity {
         senha.setSingleLine(true);
         senha.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         senha.setTypeface(Ajustes.letra(this, false));
-        senha.setPadding(dp(18), dp(18), dp(18), dp(18));
+        senha.setPadding(dp(28), dp(18), dp(28), dp(18));
         GradientDrawable borda = new GradientDrawable();
-        borda.setColor(Color.BLACK);
-        borda.setStroke(dp(2), Color.WHITE);
+        borda.setColor(APAGADO);
+        borda.setCornerRadius(dp(34));
         senha.setBackground(borda);
         c.addView(senha, linha(dp(12)));
         juntar = botao(v -> junta());
@@ -221,10 +233,14 @@ public class MainActivity extends Activity {
     }
 
     private void mostraLido() {
-        String tudo = "Últimos lançamentos:\n" + (Memoria.ultimos.isEmpty() ? "nenhum ainda" : String.join("\n", Memoria.ultimos)) + "\n\nA última leitura levou " + Memoria.gasto + " milésimos de segundo.\n\nÚltima tela lida:\n" + (Memoria.lido.isEmpty() ? "nenhuma ainda" : Memoria.lidoResumo + "\n\n" + Memoria.lido);
+        Memoria.pratos(this); // traz os últimos lançamentos guardados
+        String tudo = "Versão " + BuildConfig.VERSION_NAME + "\n\nÚltimos lançamentos:\n" + (Memoria.ultimos.isEmpty() ? "nenhum ainda" : String.join("\n", Memoria.ultimos)) + "\n\nOutros tablets:\n" + Rede.estado(this) + " " + Rede.contas(this) + "\n\nA última leitura levou " + Memoria.gasto + " milésimos de segundo.\n\nÚltima tela lida:\n" + (Memoria.lido.isEmpty() ? "nenhuma ainda" : Memoria.lidoResumo + "\n\n" + Memoria.lido);
         String t = tudo;
         new AlertDialog.Builder(this).setTitle("O que foi lido").setMessage(t).setPositiveButton("Fechar", null)
-                .setNeutralButton("Copiar", (d, i) -> getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("leitura", t))).show();
+                .setNeutralButton("Mandar o diário", (d, i) -> { // a pessoa escolhe para quem; nada sai sozinho
+                    Diario.guarda(this);
+                    startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t + "\n\nDiário:\n" + Diario.tudo(this)), "Mandar o diário"));
+                }).show();
     }
 
     @Override protected void onResume() {
@@ -251,10 +267,14 @@ public class MainActivity extends Activity {
         estado.setText(!pode ? "Falta uma permissão: aparecer por cima dos outros apps." : on ? "Ligado, no horário de Brasília." : "Desligado.");
         pinta(liga, !pode ? "Dar a permissão" : on ? "Desligar" : "Ligar", !pode || !on);
         pinta(segundos, Ajustes.segundos(this) ? "Segundos: aparecendo" : "Segundos: escondidos", Ajustes.segundos(this));
+        int q = Ajustes.pracas(this);
+        for (int i = 0; i < pracas.getChildCount(); i++) { Button x = (Button) pracas.getChildAt(i); int p = (Integer) x.getTag(); pinta(x, p == 0 ? "Todas" : "" + p, p == 0 ? q == 0 : (q >> (p - 1) & 1) == 1); x.setContentDescription(p == 0 ? "Todas as praças" : "Praça " + p); x.setPadding(0, 0, 0, 0); }
+        praca.setText(q == 0 ? "Mostra e avisa os pratos do salão inteiro. Para separar, toque na praça." : (Integer.bitCount(q) == 1 ? "Mostra e avisa só a " : "Mostra e avisa só as ") + Regras.pracas(q) + ". Os outros tablets não mudam.");
         for (int i = 0; i < limites.getChildCount(); i++) { Button x = (Button) limites.getChildAt(i); pinta(x, nomeMovimento((Integer) x.getTag()), (Integer) x.getTag() == Ajustes.movimento(this)); }
         movimento.setText(Memoria.movimento(this) + (Ajustes.movimento(this) == 0 ? ". No automático, ele conta as mesas quando alguém abre Conta no iMenu." : "."));
+        bateria.setVisibility(getSystemService(android.os.PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()) ? View.GONE : View.VISIBLE);
         boolean junto = Rede.junto(this);
-        rede.setText(Rede.estado(this) + (junto ? "" : " Digite a senha do Em falta para juntar. Os tablets trocam só mesa, prato e hora."));
+        rede.setText(Rede.estado(this) + (junto ? "\n" + Rede.contas(this) : " Digite a senha do Em falta para juntar. Os tablets trocam só mesa, prato e hora."));
         senha.setVisibility(junto ? View.GONE : View.VISIBLE);
         pinta(juntar, junto ? "Separar este tablet" : "Juntar com os outros tablets", !junto);
         boolean le = Leitor.ligado(this);

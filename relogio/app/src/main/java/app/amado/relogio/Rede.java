@@ -39,7 +39,7 @@ final class Rede {
     private static final String RAIZ = "projects/" + PROJETO + "/databases/(default)/documents";
     private static final int PASSO = 20000, HORAS = 4, DIAS = 30;
 
-    private static final Handler tela = new Handler(Looper.getMainLooper());
+    private static final Handler tela = new Handler(Looper.getMainLooper()) { @Override public void dispatchMessage(android.os.Message m) { try { super.dispatchMessage(m); } catch (RuntimeException e) { if (c != null) Diario.erro(c, e); } } };
     private static Handler fundo;
     private static Context c;
     private static String token = "";
@@ -47,6 +47,16 @@ final class Rede {
     private static int espera = PASSO;
     private static volatile long contato = -1;
     private static volatile String problema = "";
+    private static volatile int mandou, recebeu;
+    private static volatile LocalDateTime mandouEm, recebeuEm;
+    private static volatile String erroEnvio = "";
+    private static String as(LocalDateTime h) { return h == null ? "" : String.format(" (o último às %02d:%02d)", h.getHour(), h.getMinute()); }
+    /** Para saber de que lado está o problema: se este tablet mandou, se recebeu e o que está parado. */
+    static String contas(Context x) {
+        if (!junto(x)) return "";
+        int f = c == null ? 0 : fila().length();
+        return "Desde que o relógio ligou: mandou " + mandou + as(mandouEm) + ", recebeu " + recebeu + as(recebeuEm) + "." + (f > 0 ? " Esperando para ir: " + f + "." : "") + (erroEnvio.isEmpty() ? "" : " " + erroEnvio);
+    }
     /** A tela de ajustes, quando está aberta. */
     static Runnable aoMudar;
 
@@ -62,7 +72,7 @@ final class Rede {
             c = x.getApplicationContext();
             HandlerThread l = new HandlerThread("rede", Process.THREAD_PRIORITY_BACKGROUND); // nunca disputa com o aplicativo de pedidos
             l.start();
-            fundo = new Handler(l.getLooper());
+            fundo = new Diario.Linha(l.getLooper(), c);
         }
         ja();
     }
@@ -165,7 +175,20 @@ final class Rede {
             w.put(new JSONObject().put("update", new JSONObject().put("name", RAIZ + "/pratos/" + o.getString("id")).put("fields", o.getJSONObject("campos")))
                     .put("updateTransforms", new JSONArray().put(new JSONObject().put("fieldPath", "em").put("setToServerValue", "REQUEST_TIME"))));
         }
-        if (w.length() > 0) pede(BANCO + RAIZ + ":commit", new JSONObject().put("writes", w).toString(), true);
+        for (int de = 0; de < w.length(); de += 100) {
+            JSONArray parte = new JSONArray();
+            for (int i = de; i < Math.min(w.length(), de + 100); i++) parte.put(w.getJSONObject(i));
+            try { pede(BANCO + RAIZ + ":commit", new JSONObject().put("writes", parte).toString(), true); mandou += parte.length(); }
+            catch (Falha e) { // o banco aceita tudo ou nada: um registro ruim não pode segurar os outros
+                if (e.codigo != 400 && e.codigo != 403) throw e;
+                int foram = 0;
+                for (int i = 0; i < parte.length(); i++) try { pede(BANCO + RAIZ + ":commit", new JSONObject().put("writes", new JSONArray().put(parte.getJSONObject(i))).toString(), true); foram++; }
+                catch (Falha x) { if (x.codigo != 400 && x.codigo != 403) throw x; }
+                mandou += foram;
+                if (foram == 0 && e.codigo == 403) throw e; // recusou todos: faltam as regras no banco, e os pedidos esperam na fila
+            }
+        }
+        if (w.length() > 0) mandouEm = Memoria.agora();
         synchronized (Rede.class) { // tira só o que foi: algo pode ter entrado enquanto enviava
             JSONArray agora = fila(), n = new JSONArray();
             for (int i = 0; i < agora.length(); i++) {
@@ -200,7 +223,7 @@ final class Rede {
             String mesa = f.getJSONObject("mesa").getString("stringValue"), nome = f.getJSONObject("nome").getString("stringValue");
             LocalDateTime hora = LocalDateTime.parse(f.getJSONObject("hora").getString("stringValue"));
             int base = Integer.parseInt(f.getJSONObject("base").getString("integerValue"));
-            r.add(() -> Memoria.daRede(c, mesa, nome, hora, base));
+            r.add(() -> { if (Memoria.daRede(c, mesa, nome, hora, base)) { recebeu++; recebeuEm = Memoria.agora(); } });
         } catch (JSONException | RuntimeException e) { /* registro estranho: pula */ }
         pasta().edit().putString("desde", desde.toString()).apply();
         if (!r.isEmpty()) tela.post(() -> { for (Runnable x : r) x.run(); });
@@ -224,8 +247,10 @@ final class Rede {
             boolean acordado = c.getSystemService(PowerManager.class).isInteractive();
             if (acordado || fila().length() > 0) try {
                 confereToken();
-                enviaFila();
+                Falha ruim = null;
+                try { enviaFila(); erroEnvio = ""; } catch (Falha e) { ruim = e; erroEnvio = "O envio foi recusado (erro " + e.codigo + ")."; } // não conseguir mandar não impede de receber
                 if (acordado) { busca(); limpa(); }
+                if (ruim != null) throw ruim;
                 contato = SystemClock.elapsedRealtime();
                 problema = "";
                 espera = PASSO;
@@ -233,13 +258,19 @@ final class Rede {
                 if (e.codigo == 401) token = "";
                 problema = !junto(c) ? "" : e.codigo == 403 ? "O banco ainda não liberou os pratos: falta publicar as regras no Firebase." : e.codigo == 429 ? "O limite grátis de hoje acabou. Por enquanto, só os pedidos deste tablet." : "O banco respondeu com erro " + e.codigo + ". Tentando de novo.";
                 espera = e.codigo == 429 ? 600000 : Math.min(espera * 2, 120000);
-            } catch (IOException | JSONException e) { espera = Math.min(espera * 2, 60000); }
+            } catch (IOException | JSONException | RuntimeException e) { espera = Math.min(espera * 2, 60000); } // nada daqui pode derrubar o relógio
             if (!estado(c).equals(antes)) avisa();
             fundo.postDelayed(this, espera);
         }
     };
 
+    /** Uma conexão velha costuma cair na primeira tentativa depois que o Wi-Fi oscila: tenta de novo na hora. Repetir é seguro, porque o registro tem nome fixo. */
     private static String pede(String url, String corpo, boolean comToken) throws IOException {
+        try { return pedeUma(url, corpo, comToken); }
+        catch (Falha e) { throw e; }
+        catch (IOException e) { return pedeUma(url, corpo, comToken); }
+    }
+    private static String pedeUma(String url, String corpo, boolean comToken) throws IOException {
         HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
         try {
             h.setConnectTimeout(10000);

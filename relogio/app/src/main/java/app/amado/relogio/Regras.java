@@ -208,6 +208,23 @@ final class Regras {
         return (s.equals(s.toUpperCase()) ? s.charAt(0) + s.substring(1).toLowerCase() : s) + fim;
     }
 
+    private static final String[] ACENTOS = ("camarao=camarão camaraozada=camarãozada camaroes=camarões file=filé files=filés salmao=salmão tilapia=tilápia feijao=feijão pirao=pirão pure=purê bobo=bobó oleo=óleo pao=pão limao=limão "
+            + "maracuja=maracujá manjericao=manjericão brocolis=brócolis requeijao=requeijão acafrao=açafrão melao=melão sertao=sertão agua=água guarnicao=guarnição porcao=porção macarrao=macarrão baiao=baião dende=dendê cafe=café pate=patê tropeiro=tropeiro").split(" ");
+    /** Para a tela: "p/3" e "c/camarão" não quebram no meio da linha. */
+    static String naTela(String nome) { return bonito(nome).replaceAll("(?<=\\b\\p{L}/)(?=\\S)", "\u2060"); }
+
+    /** O nome como se escreve. O iMenu não usa acentos. Só para mostrar: o que fica guardado e vai para os outros tablets é o nome original. */
+    static String bonito(String nome) {
+        StringBuilder b = new StringBuilder();
+        Matcher m = Pattern.compile("\\p{L}+|[^\\p{L}]+").matcher(nome);
+        while (m.find()) {
+            String p = m.group(), s = p.toLowerCase();
+            for (String a : ACENTOS) { int i = a.indexOf('='); if (i == s.length() && a.startsWith(s)) { p = Character.isUpperCase(p.charAt(0)) ? a.substring(i + 1, i + 2).toUpperCase() + a.substring(i + 2) : a.substring(i + 1); break; } }
+            b.append(p);
+        }
+        return b.toString().replaceAll("(?<=\\p{L} )a (?=(grega|parmegiana|milanesa|oswaldo|moda|bolonhesa|provencal|baiana|mineira|francesa|italiana|portuguesa|dore)\\b)", "à ").replaceAll("(?<=à )oswaldo( aranha)?", "Oswaldo Aranha");
+    }
+
     private static final Pattern FIM = Pattern.compile("^(.*?)( p/\\d)?$");
     /** A tela Itens corta o nome em 25 letras ("P/3 CAMARAO,LULA,POLVO,LA") e a Detalhada mostra inteiro: é o mesmo prato se um começa com o outro. */
     static boolean mesmoPrato(String a, String b) {
@@ -219,16 +236,57 @@ final class Regras {
     }
 
     /* ---------- que tela do iMenu é esta ---------- */
-    enum Qual { SENHA, NUMERO, PRODUTOS, ITENS, ENVIADO, ABERTAS, OUTRA }
+    enum Qual { SENHA, NUMERO, PRODUTOS, ITENS, ENVIADO, FALHOU, ABERTAS, OUTRA }
+    /**
+     * O título da tela ajuda, mas não é obrigatório: se ele vier diferente ou escondido, vale o jeito da tela (teclado, botão Enviar, linhas "1,000").
+     * Na dúvida, teclado é senha: nada dele é usado nem guardado.
+     */
     static Qual qual(List<Pedaco> l) {
         java.util.Set<String> t = new java.util.HashSet<>();
-        for (Pedaco p : l) { String c = simples(p.texto); if (c.contains("senha")) return Qual.SENHA; t.add(c); } // senha: nada desta tela é usado nem guardado
-        if (t.contains("envio de pedido")) { for (String c : t) if (c.startsWith("sucesso")) return Qual.ENVIADO; return Qual.OUTRA; }
-        if (t.contains("numero da mesa")) return Qual.NUMERO;
-        if (t.contains("itens") && t.contains("enviar")) return Qual.ITENS;
-        if (t.contains("mesas abertas")) return Qual.ABERTAS;
+        int teclas = 0;
+        boolean enviar = false, mesa = false, mesas = false, numero = false, envio = false, itens = false, sucesso = false, erro = false, quantidade = false;
+        for (Pedaco p : l) {
+            String c = simples(p.texto);
+            if (c.contains("senha") || c.matches("[*•●]{2,}")) return Qual.SENHA;
+            if (!t.add(c)) continue;
+            if (c.matches("\\d")) teclas++;
+            enviar |= c.startsWith("enviar") && c.length() < 20;
+            mesa |= c.matches("mesa( \\d{1,4})?");
+            mesas |= c.startsWith("mesas abertas");
+            numero |= c.contains("numero da mesa");
+            envio |= c.startsWith("envio de pedido");
+            itens |= c.startsWith("itens");
+            quantidade |= c.startsWith("quantidade") || c.matches("\\d{1,3}[.,]\\d"); // também tem teclado: "1" e "1.0"
+            sucesso |= c.contains("sucesso") && c.length() < 60;
+            erro |= c.length() < 120 && deuErro(c);
+        }
+        if (envio) return erro ? Qual.FALHOU : sucesso ? Qual.ENVIADO : Qual.OUTRA; // sem uma coisa nem outra, ainda não respondeu
+        if (numero || teclas >= 9 && mesa) return Qual.NUMERO;
+        if (teclas >= 9) return quantidade ? Qual.OUTRA : Qual.SENHA;
+        if (enviar && (itens || quantidades(l) > 0)) return Qual.ITENS;
+        if (mesas) return Qual.ABERTAS;
+        if (quantidades(l) > 0) { // linhas "1,000" sem hora, e sem nada da conta da mesa: é o pedido sendo montado, mesmo que o botão Enviar seja só um desenho
+            boolean conta = false;
+            for (String c : t) conta |= c.matches("(sub)?total.*|detalhada|agrupada|emitir.*|parcial.*|desconto.*|tx .*|taxa.*") || HORA.matcher(c).find();
+            if (!conta) return Qual.ITENS;
+        }
+        if (t.size() <= 3 && (erro || sucesso)) return erro ? Qual.FALHOU : Qual.ENVIADO; // um recado pequeno, só com "Sucesso" e OK
         if (t.contains("produtos")) return Qual.PRODUTOS;
         return Qual.OUTRA;
+    }
+
+    /** A tela inicial do iMenu: Pedido, Conta e Mapa de mesas. */
+    static boolean comeco(List<Pedaco> l) { int n = 0; for (Pedaco p : l) { String c = simples(p.texto); if (c.equals("pedido") || c.equals("conta") || c.equals("mapa de mesas")) n++; } return n >= 2; }
+
+    private static final Pattern ERRO = Pattern.compile("\\b(erro|falh\\w*|nao|sem sucesso|sem conexao|recusad\\w*|negad\\w*|expirou|timeout)\\b");
+    /** O recado do envio diz que o pedido não foi. */
+    static boolean deuErro(String s) { String c = simples(s); return !c.equals("nao") && ERRO.matcher(c).find(); } // "NÃO" sozinho é um botão
+
+    /** Um prato lançado sem a mesa ("Mesa ?") que é este mesmo, visto agora numa mesa com número; null se não há. */
+    static Item semMesa(java.util.Collection<Item> l, Item i) {
+        if (i.mesa.isEmpty()) return null;
+        for (Item x : l) if (x.mesa.isEmpty() && mesmoPrato(x.nome, i.nome) && Math.abs(Duration.between(x.hora, i.hora).toMinutes()) <= 3) return x;
+        return null;
     }
 
     /** Os números de mesa que aparecem sozinhos na tela. */
@@ -248,6 +306,7 @@ final class Regras {
     static final class Teclas {
         private String n; // null: não está juntando
         void para() { n = null; }
+        boolean juntando() { return n != null; }
         /** Devolve a mesa quando a pessoa toca em AVANÇAR; nos outros toques, null. */
         String toque(String texto) {
             String s = simples(texto);
@@ -255,7 +314,7 @@ final class Regras {
             if (n == null) return null;
             if (s.matches("\\d")) { n = n.length() == 3 ? null : n + s; return null; }
             if (s.equals("<<<")) { if (!n.isEmpty()) n = n.substring(0, n.length() - 1); return null; }
-            String r = s.equals("avancar") && (praca(n) > 0 || n.length() == 3) ? n : null;
+            String r = s.equals("avancar") && n.matches("[1-9]\\d*") ? n : null; // a 23 existe no iMenu e não está no mapa das praças
             n = null;
             return r;
         }
@@ -272,6 +331,15 @@ final class Regras {
     private static final String[] PRACAS = {" 14 12 10 6 7 8 4 2 ", " 26 17 20 18 15 16 19 ", " 36 33 32 31 28 27 29 30 22 24 21 ", " 37 47 40 43 42 44 39 "};
     /** De 1 a 4; 0 se a mesa não está no mapa. */
     static int praca(String mesa) { for (int i = 0; i < 4; i++) if (PRACAS[i].contains(" " + mesa + " ")) return i + 1; return 0; }
+    /** Quais praças um tablet mostra: um bit para cada; 0 são todas. Mesa que não está no mapa e "Mesa ?" aparecem sempre, para ninguém perder prato. */
+    static boolean naPraca(String mesa, int quais) { int p = praca(mesa); return quais == 0 || p == 0 || (quais >> (p - 1) & 1) == 1; }
+    /** A pessoa tocou na praça p (0: todas). Com as quatro marcadas, volta a ser todas. */
+    static int trocaPraca(int quais, int p) { int r = p == 0 ? 0 : quais ^ 1 << (p - 1); return r == 15 ? 0 : r; }
+    static String pracas(int quais) {
+        List<String> l = new ArrayList<>();
+        for (int p = 1; p <= 4; p++) if ((quais >> (p - 1) & 1) == 1) l.add("" + p);
+        return l.isEmpty() ? "" : l.size() == 1 ? "praça " + l.get(0) : "praças " + String.join(", ", l.subList(0, l.size() - 1)) + " e " + l.get(l.size() - 1);
+    }
     /** Viagem e iFood usam de 101 a 299; 100 em diante não é mesa do salão. */
     static boolean salao(String mesa) { return mesa.isEmpty() || mesa.length() < 3; }
     static int base(int vagas) { return vagas >= 7 ? 40 : vagas >= 3 ? 60 : 90; }

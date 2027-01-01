@@ -3,8 +3,9 @@ P=app.amado.relogio
 visivel() { adb shell dumpsys window windows | grep -q "$1"; }
 foto() { adb exec-out screencap -p > "$1.png"; }
 quadro() { adb shell dumpsys window windows | grep -A40 "$1" | grep -oE 'frame=\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | head -1 | grep -oE '[0-9]+' | tr '\n' ' '; }
-largura() { set -- $(quadro "Relogio na tela"); echo $(($3-$1)); }
-altura() { set -- $(quadro "Relogio na tela"); echo $(($4-$2)); }
+peca() { if visivel "Aviso do prato"; then echo "Aviso do prato"; else echo "Relogio na tela"; fi; }
+largura() { set -- $(quadro "$(peca)"); echo $(($3-$1)); }
+altura() { set -- $(quadro "$(peca)"); echo $(($4-$2)); }
 guardado() { adb shell cat /data/data/$P/shared_prefs/salao.xml; }
 passa() { # adianta o relógio do Android simulado
   adb shell date "@$(($(adb shell date +%s | tr -d '\r')+$1*60))" > /dev/null; sleep 3
@@ -18,7 +19,7 @@ toca() { # espera a tela de teste dizer onde está o botão
   foto 99-parou; adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp|mTopFullscreen" || true; adb logcat -d -s FALSO RELOGIO | tail -15; adb logcat -d | grep -E "ANR in|Displayed|FATAL" | tail -10 || true; uptime
   echo "não achei $1 na tela de teste"; exit 1
 }
-clica() { # toca no que tem este texto na tela de ajustes, rolando até achar
+clica() { local B; # toca no que tem este texto na tela de ajustes, rolando até achar
   for i in 1 2 3 4 5 6; do
     adb shell uiautomator dump /sdcard/t.xml > /dev/null 2>&1 || true; adb pull /sdcard/t.xml t.xml > /dev/null 2>&1 || true
     B=$(python3 -c "import re,sys;m=re.search(r'<node[^>]*'+sys.argv[1]+r'[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',open('t.xml').read());g=m and list(map(int,m.groups()));print((g[0]+g[2])//2,(g[1]+g[3])//2) if g and g[3]-g[1]>40 else None" "$1" || true)
@@ -41,7 +42,7 @@ if [ -f antiga/relogio.apk ]; then
 fi
 adb install -r relogio.apk; adb install -r relogio-teste.apk; adb install -r falso.apk
 adb shell appops set $P SYSTEM_ALERT_WINDOW allow
-adb shell pm grant $P android.permission.POST_NOTIFICATIONS
+adb shell pm grant $P android.permission.POST_NOTIFICATIONS || true # não existe antes do Android 13
 adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1
 adb shell am start -W -n $P/.MainActivity; sleep 4; foto 1-ajustes
 visivel "Relogio na tela"; echo "OK relógio na tela"
@@ -59,6 +60,8 @@ for i in 1 2 3 4 5; do adb root || true; sleep 4; adb wait-for-device; if [ "$(a
 adb shell am start -W -n app.amado.falso/.Tela; sleep 5
 for i in 1 2 3; do if adb logcat -d -s FALSO | grep -q "pedido="; then break; fi; adb shell am start -W -S -n app.amado.falso/.Tela; sleep 8; done
 
+# SO: modo rápido, só os dedos rápidos cujo nome combina com ele ("." para todos)
+if [ -z "$SO" ]; then
 # lançar um pedido, como no vídeo
 lanca; foto 3-enviado
 adb shell input keyevent BACK; sleep 2
@@ -116,7 +119,29 @@ if grep -q ">10.*Picanha" salao.txt; then echo "ERRO item do pedido abandonado f
 python3 $B cheio "$(adb shell date +%s | tr -d '\r')"; for i in $(seq 1 12); do if guardado | grep -q "Paella"; then break; fi; sleep 4; done; guardado | grep -q "Paella"; sleep 22
 abre() { set -- $(quadro "Relogio na tela"); adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)); sleep 2; }
 abre; foto 16-lista-cheia; set -- $(quadro "Analista dos pratos"); adb shell input swipe $((($1+$3)/2)) $(($4-150)) $((($1+$3)/2)) $(($2+350)) 400; sleep 2; foto 16b-rolada
-abre; abre; foto 16c-abriu-de-novo; visivel "Analista dos pratos"; abre
+abre; abre; foto 16c-abriu-de-novo; visivel "Analista dos pratos"
+# tirar da lista vale só para aquele prato daquela mesa
+tirados() { guardado | grep -c "&#9;9</string>" || true; }
+N0=$(tirados); for f in 35 45 55 65; do
+  set -- $(quadro "Analista dos pratos"); Y=$(($2+($4-$2)*f/100)); adb shell input tap $((($1+$3)/2)) $Y; sleep 2; foto 17-tirar-$f
+  adb shell input tap $(($3-160)) $Y; sleep 2; foto 17b-tirou-$f; if [ "$(tirados)" -gt $N0 ]; then break; fi
+done; guardado | grep "&#9;9</string>"; [ "$(tirados)" = $((N0+1)) ]; echo "OK tirar da lista vale só para aquele prato"; abre
+# separar por praça: só neste tablet, e só se a pessoa quiser
+adb shell settings put system user_rotation 1; sleep 2; adb shell am start -W -n $P/.MainActivity; sleep 1; for i in 1 2; do adb shell input swipe 800 900 800 2100 300; sleep 1; done
+clica 'content-desc="Praça 2"'; sleep 1; clica 'content-desc="Praça 2"'; sleep 1; clica 'content-desc="Praça 1"'; sleep 1; foto 18-praca-ajustes
+adb shell cat /data/data/$P/shared_prefs/relogio.xml | grep -q 'name="pracas" value="1"'; abre; foto 18b-praca-lista; abre
+clica 'content-desc="Todas as praças"'; adb shell cat /data/data/$P/shared_prefs/relogio.xml | grep -q 'name="pracas" value="0"'; echo "OK separa por praça e volta para todas"; adb shell input keyevent HOME; sleep 2; adb shell settings put system user_rotation 0; sleep 2
+# atualizar com a leitura ligada não pode desligar a leitura
+adb install -r relogio-teste.apk; sleep 8; adb logcat -c; adb shell am start -W -S -n app.amado.falso/.Tela; sleep 5
+adb logcat -d -s RELOGIO | grep -q " ms"; echo "OK a leitura continua depois de atualizar"
+
+# banco: um registro recusado na fila não segura os outros nem impede de receber; e um tablet com a hora errada não perde o prato
+ag() { adb shell date +%s | tr -d '\r'; }
+R=/data/data/$P/shared_prefs/rede.xml; adb shell cat $R > rede.xml; python3 $B fila "$(ag)" rede.xml; adb push rede.xml /data/local/tmp/rede.xml > /dev/null
+adb shell "kill $(adb shell pidof $P | tr -d '\r'); cat /data/local/tmp/rede.xml > $R"; sleep 2; adb shell am start -W -n $P/.MainActivity; python3 $B adiantado "$(ag)"
+for i in $(seq 1 20); do if guardado | grep -q "Bobo adiantado"; then break; fi; sleep 4; done; guardado | grep -q "71.*Bobo adiantado"; echo "OK recebe mesmo com um envio recusado, e de tablet com a hora adiantada"
+python3 $B tem "Bobo da fila"; python3 $B nao "Ruim p/2"; echo "OK o registro recusado não segura os outros"
+adb shell cat $R | grep -q "Ruim" && { echo "ERRO o registro recusado ficou na fila"; exit 1; }; echo "OK a fila esvaziou"
 
 # o app reinicia e a internet cai: o pedido espera e vai depois
 adb shell kill $(adb shell pidof $P | tr -d '\r'); sleep 3; adb shell am start -W -n $P/.MainActivity; sleep 8
@@ -130,15 +155,32 @@ N=$(python3 $B campos | cut -d' ' -f1); [ "$N" -ge 6 ]; echo "OK a fila foi embo
 if adb logcat -d | grep -A3 "FATAL EXCEPTION" | grep -q $P; then echo "o app caiu"; adb logcat -d | grep -A25 "FATAL EXCEPTION"; exit 1; fi
 
 # dedos rápidos. Num vídeo do restaurante, quem lança rápido leva 130 milésimos entre um toque e outro
+fi
 ruim=0
-corre() { # nome, mesas, intervalo, avisa a troca de tela
-  adb logcat -c; adb shell am start -W -S -n app.amado.falso/.Tela --es mesas "$2" --ei passo $3 --ez janelas $4 > /dev/null
-  for i in $(seq 1 60); do if adb logcat -d -s FALSO | grep -q "acabou="; then break; fi; sleep 1; done; sleep 3; guardado > salao.txt
-  t=0; q=0; for m in $(echo "$2" | tr , ' '); do for p in "Moqueca de polvo p/2" "File ao funghi p/3" "Lasanha de camarao"; do t=$((t+1)); if grep -q ">$m&#9;$p" salao.txt; then q=$((q+1)); fi; done; done
-  echo "RAPIDO $1, $3 ms: $q de $t pratos na mesa certa"; echo "RAPIDO demora: $(adb logcat -d -s RELOGIO | grep -oE '[A-Z]+ [0-9]+ ms' | sort | uniq -c | sort -rn | head -12 | tr -s ' ' | tr '\n' ';')"
-  if [ $3 -ge 130 ] && [ $q -lt $t ]; then ruim=1; fi
+conta() { guardado > salao.txt; t=0; q=0; for m in $(echo "$1" | tr , ' '); do for p in "Moqueca de polvo p/2" "File ao funghi p/3" "Lasanha de camarao"; do t=$((t+1)); if grep -q ">$m&#9;$p" salao.txt; then q=$((q+1)); fi; done; done; }
+corre() { # nome, mesas, intervalo, jeito do aplicativo
+  if [ -n "$SO" ] && ! echo "$1" | grep -qE "$SO"; then return 0; fi
+  adb shell am force-stop app.amado.falso; sleep 1; adb logcat -c; adb shell am start -W -S -n app.amado.falso/.Tela --es mesas "$2" --ei passo $3 $4 > /dev/null
+  for i in $(seq 1 240); do if adb logcat -d -s FALSO | grep -q "acabou="; then break; fi; sleep 1; done; adb logcat -d -s FALSO | grep -q "acabou=" || echo "AVISO o teste acabou antes dos toques"; sleep 3; for i in $(seq 1 7); do conta "$2"; if [ $q = $t ]; then break; fi; sleep 3; done; adb logcat -d -b crash -t 60 | grep -A18 "FATAL" | sed 's/^/CAIU /' || true; adb logcat -d | grep -E "RELOGIO.*ERRO|ANR in $P|Killing .*$P|Process $P .*died" | cut -c1-220 | sed 's/^/CAIU /' || true; adb logcat -b crash -c; # sem ver o "Sucesso", o pedido entra em 12 s
+  adb logcat -d -s FALSO | grep travou || true
+  echo "RAPIDO $1, $3 ms: $q de $t pratos na mesa certa"; echo "RAPIDO telas: $(adb logcat -d -s RELOGIO | grep -oE '[A-Z]+ [0-9]+ ms' | cut -d' ' -f1 | sort | uniq -c | tr -s ' ' | tr '\n' ';')"
+  if [ $q -lt $t ]; then ruim=1; echo "TRACO $1, $3 ms"; grep -oE ">[0-9?]*&#9;[^&]*" salao.txt | tr '\n' ' ' || true; echo; adb logcat -d -v time -s RELOGIO | grep -E "passo|[A-Z] [0-9]+ ms" | cut -c7-18,40-110 | tail -450 | sed 's/^/TR /'; adb shell cat /data/data/$P/files/diario.txt | tail -90 | sed 's/^/DIARIO /'; fi
 }
-corre "com janelas" 31,32,33 300 true; corre "com janelas" 27,28,29 130 true; corre "com janelas" 36,37,39 80 true
-corre "sem janelas" 40,42,43 300 false; corre "sem janelas" 15,16,17 130 false; corre "sem janelas" 18,19,20 80 false
+# o Android simulado vem com as animações desligadas; os tablets não
+for k in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $k 1; done
+corre "telas que deslizam" 31,32,33 700; corre "telas que deslizam" 27,28,29 300; corre "telas que deslizam" 36,37,39 130
+corre "sem avisar os toques" 40,42,43 700 "--ez surdo true"; corre "sem avisar os toques" 15,16,17 400 "--ez surdo true"
+corre "lerdo" 41,44,47 300 "--ez lerdo true"; corre "lerdo sem avisar os toques" 1,2,3 700 "--ez lerdo true --ez surdo true"
+corre "mesma janela" 18,19,20 300 "--ez uma true"; corre "mesma janela" 24,26,30 130 "--ez uma true"
+# os títulos das telas não aparecem para o app, ou vêm diferentes
+corre "sem títulos" 51,52,53 300 "--ez semTitulo true"; corre "sem títulos e sem os toques" 54,55,56 700 "--ez semTitulo true --ez surdo true"
+corre "lerdo e sem títulos" 65,66,67 300 "--ez semTitulo true --ez lerdo true"
+# o "Sucesso" nunca é visto: depois da espera, o pedido entra assim mesmo
+corre "sem Sucesso" 57,58,59 300 "--ez calado true"; corre "sem Sucesso e sem os toques" 60,61,62 700 "--ez calado true --ez surdo true"
 grep -E ">(\?|)&#9;" salao.txt || true
+# o envio deu erro: nada entra na lista
+r0=$ruim; q=0; corre "envio com erro" 63,64 400 "--ez falha true"; ruim=$r0; if [ $q -gt 0 ]; then echo "ERRO pedido que não foi entrou na lista"; ruim=1; fi
+if [ -n "$SO" ]; then [ $ruim = 0 ]; exit; fi
+if grep -qE ">(63|64)&#9;(Moqueca de polvo|File ao funghi|Lasanha de camarao)" salao.txt; then echo "ERRO pedido que não foi entrou na lista"; exit 1; fi; echo "OK envio com erro não entra na lista"
+adb shell cat /data/data/$P/files/diario.txt | tail -60 | sed "s/^/DIARIO /"
 [ $ruim = 0 ]; echo "OK lê quem lança rápido"

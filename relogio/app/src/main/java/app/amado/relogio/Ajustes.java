@@ -31,6 +31,21 @@ final class Ajustes {
     /** Primeira vez nesta versão: relógio em cima, no centro. */
     static void migra(Context c) { if (!de(c).contains("v2")) de(c).edit().putBoolean("v2", true).putFloat("x", .5f).putFloat("y", 0f).remove("marcas").remove("aberto").apply(); }
 
+    /**
+     * Até 01/01/2027 o botão da lista era "Não contar", que escondia o prato para sempre. Quem só queria tirar da lista o que já saiu acabou
+     * escondendo pratos principais. Volta a contar todos uma vez; agora o botão tira só aquele prato daquela mesa.
+     */
+    static void devolvePratos(Context c) {
+        if (de(c).contains("v3")) return;
+        SharedPreferences.Editor e = de(c).edit().putBoolean("v3", true);
+        for (java.util.Map.Entry<String, ?> x : de(c).getAll().entrySet())
+            if (x.getKey().startsWith("tipo:") && Boolean.TRUE.equals(x.getValue()) && Regras.prato(x.getKey().substring(5))) e.remove(x.getKey());
+        e.apply();
+    }
+
+    /** As praças que este tablet mostra e avisa; 0 são todas. Ele continua lendo e trocando os pratos de todas. */
+    static int pracas(Context c) { return de(c).getInt("pracas", 0); }
+
     /** O aplicativo de pedidos que o analista pode ler; vazio enquanto não houver. */
     static String app(Context c) { return de(c).getString("app", ""); }
     static int tamanho(Context c) { return de(c).getInt("tamanho", 38); }
