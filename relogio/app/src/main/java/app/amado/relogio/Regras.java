@@ -380,6 +380,42 @@ final class Regras {
         l.sort(java.util.Comparator.comparingInt(Integer::parseInt));
         return l;
     }
+    private static final Map<String, Integer> FALADOS = new java.util.HashMap<>();
+    static {
+        String[] u = "zero um dois tres quatro cinco seis sete oito nove dez onze doze treze quatorze quinze dezesseis dezessete dezoito dezenove".split(" "), d = "vinte trinta quarenta cinquenta sessenta setenta oitenta noventa".split(" ");
+        for (int i = 0; i < u.length; i++) FALADOS.put(u[i], i);
+        for (int i = 0; i < d.length; i++) FALADOS.put(d[i], 20 + 10 * i);
+        FALADOS.put("catorze", 14); FALADOS.put("meia", 6); FALADOS.put("duas", 2);
+    }
+    /** A mesa que a pessoa falou, em número ou por extenso. Recebe o que o reconhecimento entendeu, do mais provável ao menos; vale a primeira mesa que existe. */
+    static String mesaFalada(List<String> frases) {
+        for (String f : frases) {
+            List<String> p = new ArrayList<>(java.util.Arrays.asList(java.text.Normalizer.normalize(f.toLowerCase(java.util.Locale.ROOT), java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").split("[^a-z0-9]+")));
+            int mesa = Math.max(p.lastIndexOf("mesa"), p.lastIndexOf("mesas"));
+            for (int de : new int[]{mesa + 1, 0}) for (int i = de; i < p.size(); i++) {
+                int n = falado(p.get(i));
+                if (n < 0) continue;
+                int j = i + 1;
+                if (n >= 20 && n % 10 == 0 && j < p.size()) { // trinta e seis
+                    if (p.get(j).equals("e")) j++;
+                    int x = j < p.size() ? falado(p.get(j)) : -1;
+                    if (x > 0 && x < 10 && !p.get(i).matches("[0-9]+")) n += x;
+                } else if (n > 0 && n < 10 && j < p.size()) { // três seis
+                    int x = falado(p.get(j));
+                    if (x >= 0 && x < 10) n = n * 10 + x;
+                }
+                if (todas().contains("" + n)) return "" + n;
+                break;
+            }
+        }
+        return "";
+    }
+    private static int falado(String s) { return s.matches("[0-9]{1,3}") ? Integer.parseInt(s) : FALADOS.getOrDefault(s, -1); }
+    /** No relatório de uma mesa: quando foi lançado e quanto falta. */
+    static String relatorio(Item i, long m) {
+        int lim = limite(i);
+        return "Lançado às " + i.relogio() + ". " + (m < lim ? (lim - m == 1 ? "Falta 1 min" : "Faltam " + tempo(lim - m)) : m == lim ? "Chegou no limite agora" : "Passou " + tempo(m - lim) + " do limite") + ".";
+    }
     /** "1" não é mesa, mas há várias que começam com 1: faltou ler o resto. Devolve o começo do número, ou vazio se o número está inteiro. */
     static String pista(String m) {
         if (m.length() != 1 || todas().contains(m)) return "";

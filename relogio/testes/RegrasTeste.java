@@ -96,6 +96,11 @@ sim("situação do prato", (Regras.situacao(68, 60) + "/" + Regras.situacao(60, 
         sim("deduz a mesa: a única que começa com 1 e ainda não pediu", Regras.deduz("1", List.of("10", "12", "14", "16", "17", "18", "19", "22")).equals("15") && Regras.deduz("1", List.of("10", "12", "14", "16", "17", "18")).isEmpty()
                 && Regras.deduz("1", List.of("10", "12", "14", "15", "16", "17", "18", "19")).isEmpty() && Regras.deduz("", List.of("2")).isEmpty()
                 && Regras.deduz("1", List.of("10", "14"), 1).equals("12") && Regras.deduz("1", List.of("10", "14"), 2).isEmpty() && Regras.deduz("1", List.of("10", "14"), 0).isEmpty());
+        sim("mesa falada", Regras.mesaFalada(List.of("quanto tempo está a mesa 36")).equals("36") && Regras.mesaFalada(List.of("Quanto tempo está a mesa trinta e seis?")).equals("36") && Regras.mesaFalada(List.of("mesa doze")).equals("12")
+                && Regras.mesaFalada(List.of("36")).equals("36") && Regras.mesaFalada(List.of("mesa três seis")).equals("36") && Regras.mesaFalada(List.of("mesa 30 e 6", "mesa 36")).equals("30") && Regras.mesaFalada(List.of("a mesa 99", "a mesa 39")).equals("39")
+                && Regras.mesaFalada(List.of("a 42 está há 2 horas na mesa")).equals("42") && Regras.mesaFalada(List.of("quanto tempo")).isEmpty() && Regras.mesaFalada(List.of("mesa vinte")).equals("20") && Regras.mesaFalada(List.of("mesa dois")).equals("2"));
+        Regras.Item re = new Regras.Item("36", "Moqueca p/2", AGORA.minusMinutes(25), false); re.base = 40;
+        sim("relatório: " + Regras.relatorio(re, 25) + " " + Regras.relatorio(re, 52), Regras.relatorio(re, 25).endsWith("Faltam 15 min.") && Regras.relatorio(re, 52).endsWith("Passou 12 min do limite."));
         sim("linhas da tela Itens", Regras.quantidades(it1) == 3 && Regras.quantidades(it2) == 3);
         sim("envio com sucesso", Regras.qual(tela("Envio de Pedido", "Sucesso", "OK")) == Regras.Qual.ENVIADO && Regras.qual(tela("Envio de Pedido", "Enviado com sucesso!", "OK")) == Regras.Qual.ENVIADO);
         sim("envio que deu erro ou ainda espera", Regras.qual(tela("Envio de Pedido", "Erro ao conectar", "OK")) == Regras.Qual.FALHOU && Regras.qual(tela("Envio de Pedido", "Não enviado com sucesso", "OK")) == Regras.Qual.FALHOU && Regras.qual(tela("Envio de Pedido", "Aguarde")) == Regras.Qual.OUTRA);

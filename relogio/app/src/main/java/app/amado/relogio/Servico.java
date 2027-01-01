@@ -357,7 +357,8 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
         }
         crescido = cresce;
         forma();
-        if (!mesaVista.isEmpty()) { if (!mesaVista.equals(mesaFechada)) painel.mostraMesa(); }
+        if (painel.consultando()) painel.mostraSalao();
+        else if (!mesaVista.isEmpty()) { if (!mesaVista.equals(mesaFechada)) painel.mostraMesa(); }
         else if (painel.aberto()) painel.mostraSalao();
     }
 
@@ -370,6 +371,9 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
         else painel.mostraSalao();
         redesenha();
     }
+
+    /** Mostra o relatório da mesa; vazio: os números para tocar. */
+    void consulta(String m) { ate = 0; painel.consulta(m); redesenha(); }
 
     void fechouPainel() { mesaFechada = mesaVista; }
 

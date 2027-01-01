@@ -33,7 +33,7 @@ import java.util.function.IntConsumer;
 /** Tela de ajustes: liga e desliga, movimento da casa, tamanho e segundos. */
 public class MainActivity extends Activity {
     private static final int LIGADO = Color.WHITE, APAGADO = 0xFF242424;
-    private Button liga, segundos;
+    private Button liga, segundos, voz;
     private TextView estado;
     private GridLayout limites, pracas;
     private TextView analista, movimento, rede, praca;
@@ -158,6 +158,8 @@ public class MainActivity extends Activity {
         c.addView(s, linha(dp(4)));
         segundos = botao(v -> { Ajustes.de(this).edit().putBoolean("segundos", !Ajustes.segundos(this)).apply(); desenha(); });
         c.addView(segundos, linha(dp(12)));
+        voz = botao(v -> { Ajustes.de(this).edit().putBoolean("voz", !Ajustes.voz(this)).apply(); desenha(); });
+        c.addView(voz, linha(dp(10)));
 
         c.addView(texto("Arraste o relógio para mudar de lugar. Um toque abre a lista de pratos. Segurar abre esta tela.", 17, false), linha(dp(28)));
 
@@ -267,6 +269,7 @@ public class MainActivity extends Activity {
         estado.setText(!pode ? "Falta uma permissão: aparecer por cima dos outros apps." : on ? "Ligado, no horário de Brasília." : "Desligado.");
         pinta(liga, !pode ? "Dar a permissão" : on ? "Desligar" : "Ligar", !pode || !on);
         pinta(segundos, Ajustes.segundos(this) ? "Segundos: aparecendo" : "Segundos: escondidos", Ajustes.segundos(this));
+        pinta(voz, Ajustes.voz(this) ? "Comando de voz: ligado" : "Comando de voz: desligado", Ajustes.voz(this));
         int q = Ajustes.pracas(this);
         for (int i = 0; i < pracas.getChildCount(); i++) { Button x = (Button) pracas.getChildAt(i); int p = (Integer) x.getTag(); pinta(x, p == 0 ? "Todas" : "" + p, p == 0 ? q == 0 : (q >> (p - 1) & 1) == 1); x.setContentDescription(p == 0 ? "Todas as praças" : "Praça " + p); x.setPadding(0, 0, 0, 0); }
         praca.setText(q == 0 ? "Mostra e avisa os pratos do salão inteiro. Para separar, toque na praça." : (Integer.bitCount(q) == 1 ? "Mostra e avisa só a " : "Mostra e avisa só as ") + Regras.pracas(q) + ". Os outros tablets não mudam.");

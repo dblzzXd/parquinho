@@ -7,4 +7,5 @@
         <item name="android:navigationBarColor">@color/fundo</item>
         <item name="android:colorAccent">#FFFFFF</item>
     </style>
+    <style name="Vidro" parent="android:Theme.Translucent.NoTitleBar" />
 </resources>

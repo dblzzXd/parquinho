@@ -198,6 +198,12 @@ if [ -z "$SO" ]; then
   adb shell input tap $(noVidro "É outra"); sleep 2; foto 19b-escolher
   adb shell input tap $(noVidro "É a mesa 15"); sleep 2; foto 19c-disse; abre
   guardado > salao.txt; [ "$(grep -cE ">15&#9;(Moqueca de polvo|File ao funghi|Lasanha de camarao)" salao.txt)" = 3 ]; python3 $B tem '"stringValue": "15"'; echo "OK deduz a mesa, confirma com um toque e manda para os outros"
+  # relatório de uma mesa: pelos números e pela voz, que só existe onde foi ligada
+  abre; if noVidro "Falar" 2>/dev/null; then echo "ERRO o botão Falar apareceu sem ser ligado"; exit 1; fi
+  adb shell input tap $(noVidro "Ver mesa"); sleep 2; foto 20-numeros; adb shell input tap $(noVidro "16"); sleep 2; foto 20b-relatorio; noVidro "Mesa 16, praça 2"; abre
+  adb shell am start -W -n $P/.MainActivity; sleep 1; clica 'text="Comando de voz: desligado"'; sleep 1; adb shell input keyevent HOME; sleep 2
+  adb shell am start -n $P/.VozActivity --es texto "'quanto tempo esta a mesa quinze'"; sleep 3; foto 20c-voz; noVidro "Mesa 15, praça 2"; echo "OK relatório da mesa pelos números e pela fala"
+  abre; sleep 1; abre; adb shell input tap $(noVidro "Falar"); sleep 4; foto 20d-falar; adb shell dumpsys activity activities | grep -m3 -iE "mResumedActivity|ResumedActivity" || true; adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1; adb shell input keyevent HOME; sleep 1
 fi
 # o servidor do iMenu está 17 min na frente: a Detalhada não pode duplicar o prato nem mudar a hora
 corre "servidor adiantado" 4 700 "--ei adianta 17"

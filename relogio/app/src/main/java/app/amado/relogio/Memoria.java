@@ -339,6 +339,8 @@ final class Memoria {
     }
     /** Todos os pratos lembrados, na ordem da lista. */
     static List<Regras.Item> pratos(Context c) { return pratos(c, Ajustes.pracas(c)); }
+    /** O relatório de uma mesa, de qualquer praça. */
+    static List<Regras.Item> daMesa(Context c, String m) { List<Regras.Item> r = pratos(c, 0); r.removeIf(i -> !i.mesa.equals(m)); return r; }
     /** Trocou de praça: o que já estava atrasado nela aparece na lista, mas não dispara todos os avisos de uma vez. */
     static void trocouPraca(Context c) {
         for (Aviso v : avisos(c)) if (v.estagio > avisado.getOrDefault(v.chave, 0)) avisado.put(v.chave, v.estagio);
