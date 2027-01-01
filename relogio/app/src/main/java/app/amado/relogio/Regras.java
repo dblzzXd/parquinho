@@ -208,6 +208,20 @@ final class Regras {
         return (s.equals(s.toUpperCase()) ? s.charAt(0) + s.substring(1).toLowerCase() : s) + fim;
     }
 
+    private static final String[] ACENTOS = ("camarao=camarão camaraozada=camarãozada camaroes=camarões file=filé files=filés salmao=salmão tilapia=tilápia feijao=feijão pirao=pirão pure=purê bobo=bobó oleo=óleo pao=pão limao=limão "
+            + "maracuja=maracujá manjericao=manjericão brocolis=brócolis requeijao=requeijão acafrao=açafrão melao=melão sertao=sertão agua=água guarnicao=guarnição porcao=porção macarrao=macarrão baiao=baião dende=dendê cafe=café pate=patê tropeiro=tropeiro").split(" ");
+    /** O nome como se escreve. O iMenu não usa acentos. Só para mostrar: o que fica guardado e vai para os outros tablets é o nome original. */
+    static String bonito(String nome) {
+        StringBuilder b = new StringBuilder();
+        Matcher m = Pattern.compile("\\p{L}+|[^\\p{L}]+").matcher(nome);
+        while (m.find()) {
+            String p = m.group(), s = p.toLowerCase();
+            for (String a : ACENTOS) { int i = a.indexOf('='); if (i == s.length() && a.startsWith(s)) { p = Character.isUpperCase(p.charAt(0)) ? a.substring(i + 1, i + 2).toUpperCase() + a.substring(i + 2) : a.substring(i + 1); break; } }
+            b.append(p);
+        }
+        return b.toString().replaceAll("(?<=\\p{L} )a (?=(grega|parmegiana|milanesa|oswaldo|moda|bolonhesa|provencal|baiana|mineira|francesa|italiana|portuguesa|dore)\\b)", "à ").replaceAll("(?<=à )oswaldo( aranha)?", "Oswaldo Aranha");
+    }
+
     private static final Pattern FIM = Pattern.compile("^(.*?)( p/\\d)?$");
     /** A tela Itens corta o nome em 25 letras ("P/3 CAMARAO,LULA,POLVO,LA") e a Detalhada mostra inteiro: é o mesmo prato se um começa com o outro. */
     static boolean mesmoPrato(String a, String b) {
@@ -263,7 +277,7 @@ final class Regras {
 
     private static final Pattern ERRO = Pattern.compile("\\b(erro|falh\\w*|nao|sem sucesso|sem conexao|recusad\\w*|negad\\w*|expirou|timeout)\\b");
     /** O recado do envio diz que o pedido não foi. */
-    static boolean deuErro(String s) { return ERRO.matcher(simples(s)).find(); }
+    static boolean deuErro(String s) { String c = simples(s); return !c.equals("nao") && ERRO.matcher(c).find(); } // "NÃO" sozinho é um botão
 
     /** Um prato lançado sem a mesa ("Mesa ?") que é este mesmo, visto agora numa mesa com número; null se não há. */
     static Item semMesa(java.util.Collection<Item> l, Item i) {

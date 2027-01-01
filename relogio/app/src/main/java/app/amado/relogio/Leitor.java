@@ -55,7 +55,7 @@ public class Leitor extends AccessibilityService {
     private boolean passouItens; // o pedido chegou à tela Itens; só na linha de leitura
     private long saiuItens; // quando a tela Itens deixou de ser a da frente
     private boolean provavel; // o último envio foi dado como certo sem ver o "Sucesso"; se ele aparecer depois, é o mesmo pedido
-    private boolean conectando;
+    private boolean conectando, depressa;
     private int linhas, lidas; // da tela Itens: quantas a lista tem e quantas foram lidas de uma vez
     private Regras.Qual topo; // a tela na última leitura; null se o aplicativo de pedidos não estava na frente
     private volatile long ouviu = -60000; // último toque que o aplicativo contou ao Android; alguns não contam nenhum
@@ -164,6 +164,7 @@ public class Leitor extends AccessibilityService {
                 return;
             case AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED:
                 if (tem(e, "sucesso") && !erro(e) && (tem(e, "envio de pedido") || e.getText().size() <= 3)) { String m = mesa; boolean certo = tem(e, "envio de pedido"); qual = Regras.Qual.ENVIADO; fundo.post(() -> enviou(m, a, "aviso", certo)); return; } // a mesa deste instante: quem é rápido já vai começar outra
+                if (erro(e) && e.getText().size() <= 4) fundo.post(() -> { if (envio != null) naoFoi(); }); // o recado de erro, mesmo que suma antes da leitura
                 qual = Regras.Qual.OUTRA; // ainda não se sabe que tela é esta
                 telaEm = a;
                 marca(a + OLHADAS[0], true);
@@ -231,6 +232,7 @@ public class Leitor extends AccessibilityService {
         int q = Regras.quantidades(l);
         linhas = Math.max(linhas, quantas);
         lidas = Math.max(lidas, q);
+        if (!passouItens || q > pedido.size()) passo("itens lidos: " + i.size() + ", linhas: " + q + " de " + quantas);
         passouItens = true;
         // só é a lista inteira se o Android disser quantas linhas ela tem: lida enquanto ainda era montada, já faltou prato
         if (!i.isEmpty() && quantas > 0 && quantas <= q) { pedido.clear(); pedido.addAll(i); inteiro = true; }
@@ -379,7 +381,7 @@ public class Leitor extends AccessibilityService {
                 if (q == Regras.Qual.ENVIADO) { if (outra || envio != null) { boolean certo = false; for (Regras.Pedaco p : l) certo |= Regras.simples(p.texto).startsWith("envio de pedido"); enviou(mesaAntes, comeco, "texto da tela", certo); } }
                 else if (q == Regras.Qual.FALHOU) { if (envio != null) naoFoi(); }
                 else if (q == Regras.Qual.NUMERO) { limpa(); pedindo = false; poeMesa(ms.isEmpty() ? "" : ms.get(0), comeco); } // começa um pedido novo
-                else if (q == Regras.Qual.ITENS) { provavel = false; itens(l, conta[1]); }
+                else if (q == Regras.Qual.ITENS) { provavel = false; itens(l, conta[1]); if (!inteiro && lidas == 0) { depressa = true; } } // abriu, mas a lista ainda não tinha sido montada
                 else if (q == Regras.Qual.PRODUTOS) passouItens = false;
                 else if (q == Regras.Qual.ABERTAS) {
                     passouItens = false;
@@ -405,6 +407,7 @@ public class Leitor extends AccessibilityService {
         // descansa pelo menos 3 vezes o que leu; mais que isso, a tela Itens passa sem ser vista e o pedido se perde
         proxima = SystemClock.uptimeMillis() + Math.max(INTERVALO, Math.min(3000, gasto * 3));
         proximaTela = SystemClock.uptimeMillis() + Math.max(80, gasto);
+        if (depressa) { depressa = false; marca(SystemClock.uptimeMillis() + 60, true); }
         for (int o : OLHADAS) if (telaEm + o > comeco) { marca(telaEm + o, true); break; } // olha de novo, mesmo sem aviso
         android.util.Log.i("RELOGIO", qual + " " + gasto + " ms"); // só o tipo da tela e a demora, nunca o conteúdo
         lentas = gasto > LENTO ? lentas + 1 : 0;
