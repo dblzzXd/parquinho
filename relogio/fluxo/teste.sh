@@ -20,7 +20,7 @@ toca() { # espera a tela de teste dizer onde está o botão
   echo "não achei $1 na tela de teste"; exit 1
 }
 clica() { local B; # toca no que tem este texto na tela de ajustes, rolando até achar
-  for i in 1 2 3 4 5 6; do
+  for i in 1 2 3 4 5 6 7 8 9 10; do
     adb shell uiautomator dump /sdcard/t.xml > /dev/null 2>&1 || true; adb pull /sdcard/t.xml t.xml > /dev/null 2>&1 || true
     B=$(python3 -c "import re,sys;m=re.search(r'<node[^>]*'+sys.argv[1]+r'[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',open('t.xml').read());g=m and list(map(int,m.groups()));print((g[0]+g[2])//2,(g[1]+g[3])//2) if g and g[3]-g[1]>40 else None" "$1" || true)
     if [ -n "$B" ] && [ "$B" != None ]; then adb shell input tap $B; return; fi
@@ -201,7 +201,7 @@ if [ -z "$SO" ]; then
   # relatório de uma mesa: pelos números e pela voz, que só existe onde foi ligada
   abre; if noVidro "Falar" 2>/dev/null; then echo "ERRO o botão Falar apareceu sem ser ligado"; exit 1; fi
   adb shell input tap $(noVidro "Ver mesa"); sleep 2; foto 20-numeros; adb shell input tap $(noVidro "16"); sleep 2; foto 20b-relatorio; noVidro "Mesa 16, praça 2"; abre
-  adb shell am start -W -n $P/.MainActivity; sleep 1; clica 'text="Comando de voz: desligado"'; sleep 1; adb shell input keyevent HOME; sleep 2
+  adb shell settings put system user_rotation 1; sleep 2; adb shell am start -W -n $P/.MainActivity; sleep 1; clica 'text="Comando de voz: desligado"'; sleep 1; adb shell input keyevent HOME; sleep 2; adb shell settings put system user_rotation 0; sleep 3
   adb shell am start -n $P/.VozActivity --es texto "'quanto tempo esta a mesa quinze'"; sleep 3; foto 20c-voz; noVidro "Mesa 15, praça 2"; echo "OK relatório da mesa pelos números e pela fala"
   abre; sleep 1; abre; adb shell input tap $(noVidro "Falar"); sleep 4; foto 20d-falar; adb shell dumpsys activity activities | grep -m3 -iE "mResumedActivity|ResumedActivity" || true; adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1; adb shell input keyevent HOME; sleep 1
 fi
