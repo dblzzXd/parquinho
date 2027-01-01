@@ -135,6 +135,7 @@ public class Leitor extends AccessibilityService {
                     if (m != null) { poeMesa(m, a); avancou = a; }
                     // Pedido e Enviar valem mesmo com a tela da senha ainda marcada: a leitura pode estar atrasada
                     if (pediu) { pedindo = false; poeMesa("", a); fundo.post(this::limpa); passo("toque em Pedido"); }
+                    else if (b.equals("x") && (qual == Regras.Qual.ITENS || qual == Regras.Qual.OUTRA)) fundo.post(() -> { tocados.clear(); pedido.clear(); inteiro = false; passo("tirou um item do pedido"); }); // vale o que a tela Itens mostrar agora
                     else if (b.startsWith("enviar")) { String de = mesa; AccessibilityEvent c = AccessibilityEvent.obtain(e); fundo.post(() -> tocouEnviar(de, c)); }
                     else if (!senha && b.equals("+")) { pedindo = false; fundo.post(this::limpa); passo("toque em +"); }
                     else if (!senha && m == null && b.equals("avancar")) { AccessibilityEvent c = AccessibilityEvent.obtain(e); toque.post(() -> avancouSemMesa(c, a)); } // os toques não deram a mesa: olha a tela que está saindo
@@ -210,7 +211,7 @@ public class Leitor extends AccessibilityService {
     private static int telaDe(AccessibilityNodeInfo n, List<Regras.Pedaco> l) {
         if (n == null) return 0;
         AccessibilityWindowInfo w = n.getWindow();
-        AccessibilityNodeInfo r = w == null ? null : w.getRoot();
+        AccessibilityNodeInfo r = w == null ? null : Build.VERSION.SDK_INT >= 33 ? w.getRoot(JUNTO) : w.getRoot();
         if (r == null) { r = n; for (int i = 0; i < 40; i++) { AccessibilityNodeInfo p = r.getParent(); if (p == null) break; r = p; } }
         int[] conta = {TETO, 0};
         junta(r, l, conta, 0);
@@ -231,7 +232,8 @@ public class Leitor extends AccessibilityService {
         linhas = Math.max(linhas, quantas);
         lidas = Math.max(lidas, q);
         passouItens = true;
-        if (!i.isEmpty() && quantas <= q) { pedido.clear(); pedido.addAll(i); inteiro = true; } // lista inteira na tela: ela é a certa
+        // só é a lista inteira se o Android disser quantas linhas ela tem: lida enquanto ainda era montada, já faltou prato
+        if (!i.isEmpty() && quantas > 0 && quantas <= q) { pedido.clear(); pedido.addAll(i); inteiro = true; }
         else { inteiro = false; for (String n : i) if (!pedido.contains(n)) pedido.add(n); }
     }
 
@@ -254,7 +256,7 @@ public class Leitor extends AccessibilityService {
 
     private List<String> junto() {
         List<String> l = new ArrayList<>(pedido);
-        if (!inteiro) for (String p : tocados) { boolean ja = false; for (String x : l) ja |= Regras.mesmoPrato(x, p); if (!ja) l.add(p); }
+        for (String p : tocados) { boolean ja = false; for (String x : l) ja |= Regras.mesmoPrato(x, p); if (!ja) l.add(p); }
         return l;
     }
     /** Lista comprida, da qual só uma parte apareceu, e sem os toques nos produtos para completar. */
@@ -314,7 +316,7 @@ public class Leitor extends AccessibilityService {
     private static String mesaDentro(AccessibilityNodeInfo n, int[] sobra) {
         if (n == null || sobra[0]-- <= 0) return null;
         String m = n.getText() == null ? null : Regras.mesaSozinha(n.getText().toString());
-        for (int i = 0; m == null && sobra[0] > 0 && i < n.getChildCount(); i++) m = mesaDentro(n.getChild(i), sobra);
+        for (int i = 0; m == null && sobra[0] > 0 && i < n.getChildCount(); i++) m = mesaDentro(filho(n, i), sobra);
         return m;
     }
 
@@ -391,6 +393,8 @@ public class Leitor extends AccessibilityService {
                 } else if (q == Regras.Qual.OUTRA) {
                     for (Regras.Pedaco p : l) { String x = Regras.simples(p.texto); if (x.startsWith("conectando") || x.startsWith("enviando") || x.startsWith("aguarde")) conectando = true; else if (x.equals("grupos")) passouItens = false; }
                     if (comeco - ouviu > 3000 && conectando && passouItens && envio == null && comeco - saiuItens < 3000) { passo("Conectando depois de Itens"); espera(mesa); } // não contou o toque em Enviar, mas está enviando
+                    // o iMenu volta ao começo sozinho quando envia; quem desiste passa por Grupos
+                    if (comeco - ouviu > 3000 && passouItens && envio == null && comeco - saiuItens < 4000 && Regras.comeco(l)) { passo("voltou ao começo depois de Itens"); espera(mesaAntes); }
                     t = Regras.entende(l, Memoria.agora());
                 }
                 break; // só a tela que a pessoa está vendo
@@ -423,16 +427,19 @@ public class Leitor extends AccessibilityService {
         if (tem) synchronized (this) { if (marcada == 0) { marcada = Math.max(SystemClock.uptimeMillis() + CONFERE, Math.max(proxima, pausaAte)); fundo.postAtTime(le, marcada); } } // sair do aplicativo não gera aviso: confere de tempos em tempos
     }
 
+    /** Do Android 13 em diante: até 50 pedaços da tela numa resposta só. Sem o "não interrompa", cada pedaço vira uma pergunta, e cada pergunta espera o aplicativo de pedidos. */
+    private static final int JUNTO = AccessibilityNodeInfo.FLAG_PREFETCH_DESCENDANTS_HYBRID | AccessibilityNodeInfo.FLAG_PREFETCH_UNINTERRUPTIBLE;
+    private static AccessibilityNodeInfo filho(AccessibilityNodeInfo n, int i) { return Build.VERSION.SDK_INT >= 33 ? n.getChild(i, JUNTO) : n.getChild(i); }
+
     /** As telas do aplicativo de pedidos. Primeiro a que está em uso: o Android troca essa na hora, e a lista de janelas só depois que a animação acaba. */
     private List<AccessibilityNodeInfo> raizes() {
         List<AccessibilityNodeInfo> l = new ArrayList<>();
         // do Android 13 em diante, pede vários pedaços da tela de uma vez: menos idas e vindas
-        int junto = AccessibilityNodeInfo.FLAG_PREFETCH_DESCENDANTS_HYBRID;
-        AccessibilityNodeInfo r = Build.VERSION.SDK_INT >= 33 ? getRootInActiveWindow(junto) : getRootInActiveWindow();
+        AccessibilityNodeInfo r = Build.VERSION.SDK_INT >= 33 ? getRootInActiveWindow(JUNTO) : getRootInActiveWindow();
         if (r != null && r.getPackageName() != null && app.contentEquals(r.getPackageName())) { l.add(r); return l; }
         for (AccessibilityWindowInfo w : getWindows()) { // da janela de cima para a de baixo
             if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
-            r = Build.VERSION.SDK_INT >= 33 ? w.getRoot(junto) : w.getRoot();
+            r = Build.VERSION.SDK_INT >= 33 ? w.getRoot(JUNTO) : w.getRoot();
             if (r != null && r.getPackageName() != null && app.contentEquals(r.getPackageName())) l.add(r);
         }
         return l;
@@ -458,7 +465,7 @@ public class Leitor extends AccessibilityService {
         if (li != null && li.getColumnCount() <= 1) conta[1] = Math.max(conta[1], li.getRowCount());
         CharSequence t = n.isPassword() ? null : n.getText();
         boolean tem = poe(n, t, l), dentro = false;
-        for (int i = 0; i < n.getChildCount(); i++) dentro |= junta(n.getChild(i), l, conta, fundura + 1);
+        for (int i = 0; i < n.getChildCount(); i++) dentro |= junta(filho(n, i), l, conta, fundura + 1);
         if (!tem && !dentro && !n.isPassword()) tem = poe(n, n.getContentDescription(), l);
         return tem || dentro;
     }

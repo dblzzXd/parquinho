@@ -30,7 +30,7 @@ public class Tela extends Activity {
     boolean detalhada;
 
     void ir(String nome) {
-        if (uma) { mostra(nome); return; }
+        if (uma) { DEDO.post(() -> mostra(nome)); return; } // o aviso do toque sai antes de a tela mudar
         android.content.Intent i = new android.content.Intent(this, Tela.class).putExtra("tela", nome);
         if (nome.equals("inicio")) i.addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK | android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
         startActivity(i);
