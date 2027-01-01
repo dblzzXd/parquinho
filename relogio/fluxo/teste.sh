@@ -118,6 +118,14 @@ abre() { set -- $(quadro "Relogio na tela"); adb shell input tap $((($1+$3)/2)) 
 abre; foto 16-lista-cheia; set -- $(quadro "Analista dos pratos"); adb shell input swipe $((($1+$3)/2)) $(($4-150)) $((($1+$3)/2)) $(($2+350)) 400; sleep 2; foto 16b-rolada
 abre; abre; foto 16c-abriu-de-novo; visivel "Analista dos pratos"; abre
 
+# banco: um registro recusado na fila não segura os outros nem impede de receber; e um tablet com a hora errada não perde o prato
+ag() { adb shell date +%s | tr -d '\r'; }
+R=/data/data/$P/shared_prefs/rede.xml; adb shell cat $R > rede.xml; python3 $B fila "$(ag)" rede.xml; adb push rede.xml /data/local/tmp/rede.xml > /dev/null
+adb shell "kill $(adb shell pidof $P | tr -d '\r'); cat /data/local/tmp/rede.xml > $R"; sleep 2; adb shell am start -W -n $P/.MainActivity; python3 $B adiantado "$(ag)"
+for i in $(seq 1 20); do if guardado | grep -q "Bobo adiantado"; then break; fi; sleep 4; done; guardado | grep -q "71.*Bobo adiantado"; echo "OK recebe mesmo com um envio recusado, e de tablet com a hora adiantada"
+python3 $B tem "Bobo da fila"; python3 $B nao "Ruim p/2"; echo "OK o registro recusado não segura os outros"
+adb shell cat $R | grep -q "Ruim" && { echo "ERRO o registro recusado ficou na fila"; exit 1; }; echo "OK a fila esvaziou"
+
 # o app reinicia e a internet cai: o pedido espera e vai depois
 adb shell kill $(adb shell pidof $P | tr -d '\r'); sleep 3; adb shell am start -W -n $P/.MainActivity; sleep 8
 adb shell cmd connectivity airplane-mode enable; sleep 4

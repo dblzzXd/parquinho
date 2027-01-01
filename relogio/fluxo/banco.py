@@ -23,6 +23,16 @@ elif q=='cheio': # AGORA do tablet, em minutos desde 1970: pratos de várias mes
     n=datetime.datetime.fromtimestamp(int(sys.argv[2]),datetime.timezone(datetime.timedelta(hours=-3)))
     for m,p,a in [('1','Moqueca de peixe p/2',3),('2','Risoto de camarao',54),('3','Bobo de camarao p/2',20),('4','Peixada p/3',75),('5','Moqueca de polvo p/2',8),('6','Camarao a grega p/2',56),('8','Arroz de polvo p/2',63),('9','Paella p/2',35)]:
         assert prato('cheio'+m,{'mesa':m,'nome':p,'hora':(n-datetime.timedelta(minutes=a)).strftime('%Y-%m-%dT%H:%M'),'base':60},token())==200
+elif q=='adiantado': # AGORA do tablet: prato de um tablet com o relógio 20 min adiantado
+    n=datetime.datetime.fromtimestamp(int(sys.argv[2])+1200,datetime.timezone(datetime.timedelta(hours=-3)))
+    assert prato('adiantado',{'mesa':'71','nome':'Bobo adiantado p/2','hora':n.strftime('%Y-%m-%dT%H:%M'),'base':60},token())==200
+elif q=='fila': # AGORA ARQUIVO: põe na fila do tablet um registro que o banco recusa e, atrás dele, um bom
+    import re,xml.sax.saxutils as x
+    n=int(sys.argv[2]);h=datetime.datetime.fromtimestamp(n,datetime.timezone(datetime.timedelta(hours=-3))).strftime('%Y-%m-%dT%H:%M')
+    c=lambda m,p:{'mesa':{'stringValue':m},'nome':{'stringValue':p},'hora':{'stringValue':h},'base':{'integerValue':'60'}}
+    f=[{'id':'ruim','campos':{**c('72','Ruim p/2'),'cliente':{'stringValue':'x'}},'quando':n*1000},{'id':'bom','campos':c('70','Bobo da fila p/2'),'quando':n*1000}]
+    t=re.sub(r' *<string name="fila">.*?</string>\n?','',open(sys.argv[3]).read(),flags=re.S)
+    open(sys.argv[3],'w').write(t.replace('</map>','<string name="fila">'+x.escape(json.dumps(f),{'"':'&quot;'})+'</string>\n</map>'))
 elif q in('tem','nao'):
     s=json.dumps(tudo(),ensure_ascii=False);assert (sys.argv[2] in s)==(q=='tem'),s[:1500]
 elif q=='campos':
