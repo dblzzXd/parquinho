@@ -247,6 +247,11 @@ final class Regras {
         if (teclas >= 9) return Qual.SENHA;
         if (enviar && (itens || quantidades(l) > 0)) return Qual.ITENS;
         if (mesas) return Qual.ABERTAS;
+        if (quantidades(l) > 0) { // linhas "1,000" sem hora, e sem nada da conta da mesa: é o pedido sendo montado, mesmo que o botão Enviar seja só um desenho
+            boolean conta = false;
+            for (String c : t) conta |= c.matches("(sub)?total.*|detalhada|agrupada|emitir.*|parcial.*|desconto.*|tx .*|taxa.*") || HORA.matcher(c).find();
+            if (!conta) return Qual.ITENS;
+        }
         if (t.size() <= 3 && (erro || sucesso)) return erro ? Qual.FALHOU : Qual.ENVIADO; // um recado pequeno, só com "Sucesso" e OK
         if (t.contains("produtos")) return Qual.PRODUTOS;
         return Qual.OUTRA;

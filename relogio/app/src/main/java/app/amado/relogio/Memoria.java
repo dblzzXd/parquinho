@@ -105,20 +105,23 @@ final class Memoria {
     }
 
     /* ---------- outros tablets ---------- */
-    static void daRede(Context c, String mesa, String nome, LocalDateTime hora, int base) {
+    /** Devolve true se o prato entrou na lista. */
+    static boolean daRede(Context c, String mesa, String nome, LocalDateTime hora, int base) {
         carrega(c);
         LocalDateTime a = agora();
-        if (mesa.isEmpty() || !Regras.salao(mesa) || nome.isEmpty() || nome.length() > 90 || hora.isAfter(a.plusMinutes(5))) return;
+        if (mesa.isEmpty() || !Regras.salao(mesa) || nome.isEmpty() || nome.length() > 90 || hora.isAfter(a.plusMinutes(60))) return false;
+        if (hora.isAfter(a)) hora = a.truncatedTo(ChronoUnit.MINUTES); // o relógio de um dos tablets está errado: não perde o prato por isso
         LocalDateTime f = fechada.get(mesa);
-        if (f != null && hora.isBefore(f)) return;
+        if (f != null && hora.isBefore(f)) return false;
         Regras.Item i = new Regras.Item(mesa, nome, hora, false);
         i.base = base == 40 || base == 90 ? base : 60;
         long m = i.minutos(a);
-        if (igual(i) != null || m > Regras.limite(i) + SOME) return;
+        if (igual(i) != null || m > Regras.limite(i) + SOME) return false;
         vistos.put(i.chave(), i);
         avisado.put(i.chave(), m < 5 ? 0 : estagio(m - Regras.limite(i))); // chegou atrasado pela rede: entra na lista sem disparar vários avisos de uma vez
         guarda(c);
         if (Servico.agora != null) Servico.agora.redesenha();
+        return true;
     }
     static void movimentoDaRede(Context c, int n, LocalDateTime em) {
         if (n < 0 || n > 200 || abertasEm != null && !em.isAfter(abertasEm)) return;

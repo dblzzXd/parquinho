@@ -50,6 +50,7 @@ public class Leitor extends AccessibilityService {
     private boolean passouItens; // a última tela do pedido foi Itens; só na linha de leitura
     private boolean provavel; // o último envio foi dado como certo sem ver o "Sucesso"; se ele aparecer depois, é o mesmo pedido
     private boolean conectando;
+    private volatile boolean ouveEnviar; // já contou um toque em Enviar
     private volatile boolean ouve; // o aplicativo conta ao Android em que a pessoa tocou
     private long saiuItens; // quando a tela Itens deixou de ser a da frente
     private int linhas, lidas; // da tela Itens: quantas a lista tem e quantas foram lidas de uma vez
@@ -124,7 +125,7 @@ public class Leitor extends AccessibilityService {
                     if (m != null) { mesa = m; viuMesa = avancou = SystemClock.uptimeMillis(); passo("mesa pelos toques"); }
                     // Pedido e Enviar valem mesmo com a tela da senha ainda marcada: a leitura pode estar atrasada
                     if (pediu) { pedindo = false; mesa = ""; fundo.post(this::limpa); passo("toque em Pedido"); }
-                    else if (b.startsWith("enviar")) { AccessibilityNodeInfo n = e.getSource(); String de = mesa; fundo.post(() -> tocouEnviar(de, n)); }
+                    else if (b.startsWith("enviar")) { ouveEnviar = true; AccessibilityNodeInfo n = e.getSource(); String de = mesa; fundo.post(() -> tocouEnviar(de, n)); }
                     else if (!senha && b.equals("+")) { pedindo = false; fundo.post(this::limpa); passo("toque em +"); }
                     else if (!senha && m == null && b.equals("avancar")) { AccessibilityNodeInfo n = e.getSource(); fundo.post(() -> avancouSemMesa(n)); } // os toques não deram a mesa: olha a tela que está saindo
                 }
@@ -151,6 +152,8 @@ public class Leitor extends AccessibilityService {
                 // linha com nome e preço: é um produto. Não espera a leitura da tela Produtos, nem o recado "Item adicionado!", que atrasa quando há outro na frente
                 if (qual != Regras.Qual.ABERTAS && qual != Regras.Qual.ITENS && preco && produto != null) { String p = Regras.legivel(produto); fundo.post(() -> tocados.add(p)); passo("toque em produto"); }
                 if (senha) return;
+                espera = TELA_NOVA; // um toque quase sempre troca de tela, mesmo quando o aplicativo não avisa
+                telaNova = true;
                 break;
             case AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED:
                 if (tem(e, "sucesso") && !erro(e) && (tem(e, "envio de pedido") || e.getText().size() <= 3)) { String m = mesa; boolean certo = tem(e, "envio de pedido"); passo("Sucesso pelo aviso"); qual = Regras.Qual.ENVIADO; fundo.post(() -> enviou(m, certo)); return; } // a mesa deste instante: quem é rápido já vai começar outra
@@ -389,7 +392,7 @@ public class Leitor extends AccessibilityService {
                     if (!ms.isEmpty()) tela.post(() -> { Memoria.abriuLista(this, todas, total, inteira, desde); if (Servico.agora != null) Servico.agora.redesenha(); });
                 } else if (q == Regras.Qual.OUTRA) {
                     for (Regras.Pedaco p : l) { String s = Regras.simples(p.texto); if ((s.startsWith("conectando") || s.startsWith("enviando") || s.startsWith("aguarde"))) conectando = true; else if (s.equals("grupos")) passouItens = false; }
-                    if (!ouve && conectando && passouItens && envio == null && comeco - saiuItens < 3000) { passo("Conectando depois de Itens"); espera(mesa); } // não contou o toque em Enviar, mas está enviando
+                    if (!ouveEnviar && conectando && passouItens && envio == null && comeco - saiuItens < 3000) { passo("Conectando depois de Itens"); espera(mesa); } // não contou o toque em Enviar, mas está enviando
                     t = Regras.entende(l, Memoria.agora());
                 }
                 if (envio != null || q == Regras.Qual.ENVIADO || q == Regras.Qual.FALHOU || inteiro && !mesa.isEmpty()) break; // só a tela que a pessoa está vendo
