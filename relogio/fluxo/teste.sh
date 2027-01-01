@@ -3,8 +3,9 @@ P=app.amado.relogio
 visivel() { adb shell dumpsys window windows | grep -q "$1"; }
 foto() { adb exec-out screencap -p > "$1.png"; }
 quadro() { adb shell dumpsys window windows | grep -A40 "$1" | grep -oE 'frame=\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | head -1 | grep -oE '[0-9]+' | tr '\n' ' '; }
-largura() { set -- $(quadro "Relogio na tela"); echo $(($3-$1)); }
-altura() { set -- $(quadro "Relogio na tela"); echo $(($4-$2)); }
+peca() { if visivel "Aviso do prato"; then echo "Aviso do prato"; else echo "Relogio na tela"; fi; }
+largura() { set -- $(quadro "$(peca)"); echo $(($3-$1)); }
+altura() { set -- $(quadro "$(peca)"); echo $(($4-$2)); }
 guardado() { adb shell cat /data/data/$P/shared_prefs/salao.xml; }
 passa() { # adianta o relógio do Android simulado
   adb shell date "@$(($(adb shell date +%s | tr -d '\r')+$1*60))" > /dev/null; sleep 3
