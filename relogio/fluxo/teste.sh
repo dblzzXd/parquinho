@@ -138,15 +138,19 @@ corre() { # nome, mesas, intervalo, jeito do aplicativo, espera no fim
   echo "RAPIDO $1, $3 ms: $q de $t pratos na mesa certa"; echo "RAPIDO telas: $(adb logcat -d -s RELOGIO | grep -oE '[A-Z]+ [0-9]+ ms' | cut -d' ' -f1 | sort | uniq -c | tr -s ' ' | tr '\n' ';')"
   if [ $q -lt $t ]; then ruim=1; fi
 }
+# o Android simulado vem com as animações desligadas; os tablets não
+for k in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $k 1; done
 corre "telas que deslizam" 31,32,33 700; corre "telas que deslizam" 27,28,29 300; corre "telas que deslizam" 36,37,39 130
 corre "sem avisar os toques" 40,42,43 700 "--ez surdo true"; corre "sem avisar os toques" 15,16,17 400 "--ez surdo true"
+corre "lerdo" 41,44,47 300 "--ez lerdo true"; corre "lerdo sem avisar os toques" 1,2,3 700 "--ez lerdo true --ez surdo true"
 corre "mesma janela" 18,19,20 300 "--ez uma true"; corre "mesma janela" 24,26,30 130 "--ez uma true"
 # os títulos das telas não aparecem para o app, ou vêm diferentes
-corre "sem títulos" 7,10,16 300 "--ez semTitulo true"; corre "sem títulos e sem os toques" 44,47,1 700 "--ez semTitulo true --ez surdo true"
+corre "sem títulos" 51,52,53 300 "--ez semTitulo true"; corre "sem títulos e sem os toques" 54,55,56 700 "--ez semTitulo true --ez surdo true"
+corre "lerdo e sem títulos" 65,66,67 300 "--ez semTitulo true --ez lerdo true"
 # o "Sucesso" nunca é visto: depois da espera, o pedido entra assim mesmo
-corre "sem Sucesso" 4,6,8 300 "--ez calado true" 18; corre "sem Sucesso e sem os toques" 2,12,14 700 "--ez calado true --ez surdo true" 18
+corre "sem Sucesso" 57,58,59 300 "--ez calado true" 18; corre "sem Sucesso e sem os toques" 60,61,62 700 "--ez calado true --ez surdo true" 18
 grep -E ">(\?|)&#9;" salao.txt || true
 # o envio deu erro: nada entra na lista
-r0=$ruim; corre "envio com erro" 21,22 400 "--ez falha true" 18; ruim=$r0
-if grep -qE ">(21|22)&#9;(Moqueca de polvo|File ao funghi|Lasanha de camarao)" salao.txt; then echo "ERRO pedido que não foi entrou na lista"; exit 1; fi; echo "OK envio com erro não entra na lista"
+r0=$ruim; corre "envio com erro" 63,64 400 "--ez falha true" 18; ruim=$r0
+if grep -qE ">(63|64)&#9;(Moqueca de polvo|File ao funghi|Lasanha de camarao)" salao.txt; then echo "ERRO pedido que não foi entrou na lista"; exit 1; fi; echo "OK envio com erro não entra na lista"
 [ $ruim = 0 ]; echo "OK lê quem lança rápido"

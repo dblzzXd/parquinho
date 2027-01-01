@@ -25,7 +25,7 @@ public class Tela extends Activity {
             {"BELTRANA", 47, "1,000", "CASQUINHA DE SIRI NA MANTEIGA", "R$ 26,00"}, {"BELTRANA", 12, "1,000", "P/2 PEIXE BRANCO C/CAMARAO", "R$ 158,00"}};
     /** Como no iMenu, cada tela é uma janela nova que desliza. Com "uma" tudo acontece na mesma janela. */
     /** calado: o "Sucesso" nunca aparece. falha: o envio dá erro. */
-    static boolean uma, surdo, calado, falha, semTitulo, peloMapa, rapido;
+    static boolean uma, surdo, lerdo, calado, falha, semTitulo, peloMapa, rapido;
     static String aviso = "";
     boolean detalhada;
 
@@ -43,6 +43,7 @@ public class Tela extends Activity {
             case "grupos": grupos(); break;
             case "produtos": produtos(); break;
             case "itens": itens(); break;
+            case "quantidade": quantidade(); break;
             case "mesas": mesas(); break;
             case "parcial": parcial(); break;
             default: inicio();
@@ -72,7 +73,7 @@ public class Tela extends Activity {
             l.add("avancar");
             for (int i = 0; i < 4; i++) l.add("digito");
             l.add("entrar");
-            for (String p : PRODUTOS) { l.add("grupo"); l.add("produto " + p); }
+            for (String p : PRODUTOS) { l.add("grupo"); l.add("produto " + p); l.add("quantos"); }
             l.add("finalizar"); l.add("enviar"); if (!calado) l.add("ok");
         }
         proximo(l, 0, passo, 0);
@@ -117,7 +118,7 @@ public class Tela extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         android.content.Intent i = getIntent();
-        if (!i.hasExtra("tela")) { uma = i.getBooleanExtra("uma", false); surdo = i.getBooleanExtra("surdo", false); calado = i.getBooleanExtra("calado", false); falha = i.getBooleanExtra("falha", false); semTitulo = i.getBooleanExtra("semTitulo", false); rapido = false; }
+        if (!i.hasExtra("tela")) { uma = i.getBooleanExtra("uma", false); surdo = i.getBooleanExtra("surdo", false); lerdo = i.getBooleanExtra("lerdo", false); calado = i.getBooleanExtra("calado", false); falha = i.getBooleanExtra("falha", false); semTitulo = i.getBooleanExtra("semTitulo", false); rapido = false; }
         mostra(i.hasExtra("tela") ? i.getStringExtra("tela") : "inicio");
         if (i.hasExtra("mesas")) DEDO.postDelayed(() -> rapido(i.getStringExtra("mesas"), i.getIntExtra("passo", 300)), 2500);
         if (!aviso.isEmpty() && "inicio".equals(i.getStringExtra("tela"))) { aviso = ""; conecta(); }
@@ -166,8 +167,22 @@ public class Tela extends Activity {
     void produtos() {
         LinearLayout c = coluna("Produtos");
         vai(c, "P/3 PICANHA ARGENTINA NA CHAPA R$ 228,00", "produto", () -> { Toast.makeText(this, "Item adicionado!", Toast.LENGTH_SHORT).show(); ir("grupos"); });
-        if (rapido) for (String p : PRODUTOS) vai(c, p + " R$ 99,00", "produto " + p, () -> { escolhidos.add("1,000 " + p); Toast.makeText(this, "Item adicionado!", Toast.LENGTH_SHORT).show(); ir("grupos"); });
+        if (rapido) for (String p : PRODUTOS) vai(c, p + " R$ 99,00", "produto " + p, () -> { escolhendo = p; ir("quantidade"); });
         setContentView(c);
+    }
+
+    static String escolhendo = "";
+    void quantidade() {
+        LinearLayout c = coluna("Quantidade");
+        c.addView(texto("1")); c.addView(texto("1.0"));
+        vai(c, "AVANÇAR", "quantos", () -> { escolhidos.add("1,000 " + escolhendo); Toast.makeText(this, "Item adicionado!", Toast.LENGTH_SHORT).show(); ir("grupos"); });
+        setContentView(c);
+    }
+
+    /** lerdo: como um tablet simples num dia cheio, o aplicativo trava um pouco ao abrir cada tela. */
+    @Override public void onWindowFocusChanged(boolean tem) {
+        super.onWindowFocusChanged(tem);
+        if (tem && lerdo) for (int i = 0; i < 3; i++) DEDO.postDelayed(() -> android.os.SystemClock.sleep(450), 20 + i * 500);
     }
 
     void itens() {

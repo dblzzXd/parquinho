@@ -293,7 +293,7 @@ final class Regras {
             if (n == null) return null;
             if (s.matches("\\d")) { n = n.length() == 3 ? null : n + s; return null; }
             if (s.equals("<<<")) { if (!n.isEmpty()) n = n.substring(0, n.length() - 1); return null; }
-            String r = s.equals("avancar") && (praca(n) > 0 || n.length() == 3) ? n : null;
+            String r = s.equals("avancar") && n.matches("[1-9]\\d*") ? n : null; // a 23 existe no iMenu e não está no mapa das praças
             n = null;
             return r;
         }
