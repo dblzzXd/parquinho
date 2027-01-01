@@ -47,7 +47,7 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
     static final String DESLIGAR = "desligar";
     private static final DateTimeFormatter HM = DateTimeFormatter.ofPattern("HH:mm"), HMS = DateTimeFormatter.ofPattern("HH:mm:ss");
 
-    private final Handler relogio = new Handler(Looper.getMainLooper());
+    private final Handler relogio = new Diario.Linha(Looper.getMainLooper(), this);
     private WindowManager wm;
     private Ilha caixa, grande; // o relógio; e o aviso, que nasce por cima dele
     private LinearLayout rel;
@@ -88,6 +88,7 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
 
     @Override public void onCreate() {
         super.onCreate();
+        Diario.vigia(this);
         Ajustes.migra(this);
         Ajustes.devolvePratos(this);
         avisoFixo();
@@ -347,7 +348,7 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
             avisoMesa.mostra(v.mesa.isEmpty() ? "?" : v.mesa);
             avisoMesa.setContentDescription("Mesa " + v.mesa);
             avisoTempo.mostra(v.tempo);
-            avisoNome.setText(Regras.bonito(v.nome));
+            avisoNome.setText(Regras.naTela(v.nome));
             avisoTxt.setText(v.texto);
             if (crescido && !noAviso.equals(v.chave)) grande.troca(aviso);
             noAviso = v.chave;

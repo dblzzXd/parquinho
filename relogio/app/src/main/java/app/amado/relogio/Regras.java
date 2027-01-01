@@ -210,6 +210,9 @@ final class Regras {
 
     private static final String[] ACENTOS = ("camarao=camarão camaraozada=camarãozada camaroes=camarões file=filé files=filés salmao=salmão tilapia=tilápia feijao=feijão pirao=pirão pure=purê bobo=bobó oleo=óleo pao=pão limao=limão "
             + "maracuja=maracujá manjericao=manjericão brocolis=brócolis requeijao=requeijão acafrao=açafrão melao=melão sertao=sertão agua=água guarnicao=guarnição porcao=porção macarrao=macarrão baiao=baião dende=dendê cafe=café pate=patê tropeiro=tropeiro").split(" ");
+    /** Para a tela: "p/3" e "c/camarão" não quebram no meio da linha. */
+    static String naTela(String nome) { return bonito(nome).replaceAll("(?<=\\b\\p{L}/)(?=\\S)", "\u2060"); }
+
     /** O nome como se escreve. O iMenu não usa acentos. Só para mostrar: o que fica guardado e vai para os outros tablets é o nome original. */
     static String bonito(String nome) {
         StringBuilder b = new StringBuilder();

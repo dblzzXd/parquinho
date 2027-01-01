@@ -39,7 +39,7 @@ final class Rede {
     private static final String RAIZ = "projects/" + PROJETO + "/databases/(default)/documents";
     private static final int PASSO = 20000, HORAS = 4, DIAS = 30;
 
-    private static final Handler tela = new Handler(Looper.getMainLooper());
+    private static final Handler tela = new Handler(Looper.getMainLooper()) { @Override public void dispatchMessage(android.os.Message m) { try { super.dispatchMessage(m); } catch (RuntimeException e) { if (c != null) Diario.erro(c, e); } } };
     private static Handler fundo;
     private static Context c;
     private static String token = "";
@@ -72,7 +72,7 @@ final class Rede {
             c = x.getApplicationContext();
             HandlerThread l = new HandlerThread("rede", Process.THREAD_PRIORITY_BACKGROUND); // nunca disputa com o aplicativo de pedidos
             l.start();
-            fundo = new Handler(l.getLooper());
+            fundo = new Diario.Linha(l.getLooper(), c);
         }
         ja();
     }

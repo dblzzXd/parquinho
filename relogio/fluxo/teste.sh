@@ -19,7 +19,7 @@ toca() { # espera a tela de teste dizer onde está o botão
   foto 99-parou; adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp|mTopFullscreen" || true; adb logcat -d -s FALSO RELOGIO | tail -15; adb logcat -d | grep -E "ANR in|Displayed|FATAL" | tail -10 || true; uptime
   echo "não achei $1 na tela de teste"; exit 1
 }
-clica() { # toca no que tem este texto na tela de ajustes, rolando até achar
+clica() { local B; # toca no que tem este texto na tela de ajustes, rolando até achar
   for i in 1 2 3 4 5 6; do
     adb shell uiautomator dump /sdcard/t.xml > /dev/null 2>&1 || true; adb pull /sdcard/t.xml t.xml > /dev/null 2>&1 || true
     B=$(python3 -c "import re,sys;m=re.search(r'<node[^>]*'+sys.argv[1]+r'[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',open('t.xml').read());g=m and list(map(int,m.groups()));print((g[0]+g[2])//2,(g[1]+g[3])//2) if g and g[3]-g[1]>40 else None" "$1" || true)
@@ -161,7 +161,7 @@ conta() { guardado > salao.txt; t=0; q=0; for m in $(echo "$1" | tr , ' '); do f
 corre() { # nome, mesas, intervalo, jeito do aplicativo
   if [ -n "$SO" ] && ! echo "$1" | grep -qE "$SO"; then return 0; fi
   adb shell am force-stop app.amado.falso; sleep 1; adb logcat -c; adb shell am start -W -S -n app.amado.falso/.Tela --es mesas "$2" --ei passo $3 $4 > /dev/null
-  for i in $(seq 1 240); do if adb logcat -d -s FALSO | grep -q "acabou="; then break; fi; sleep 1; done; adb logcat -d -s FALSO | grep -q "acabou=" || echo "AVISO o teste acabou antes dos toques"; sleep 3; for i in $(seq 1 7); do conta "$2"; if [ $q = $t ]; then break; fi; sleep 3; done; # sem ver o "Sucesso", o pedido entra em 12 s
+  for i in $(seq 1 240); do if adb logcat -d -s FALSO | grep -q "acabou="; then break; fi; sleep 1; done; adb logcat -d -s FALSO | grep -q "acabou=" || echo "AVISO o teste acabou antes dos toques"; sleep 3; for i in $(seq 1 7); do conta "$2"; if [ $q = $t ]; then break; fi; sleep 3; done; adb logcat -d -b crash -t 60 | grep -A18 "FATAL" | sed 's/^/CAIU /' || true; adb logcat -d | grep -E "RELOGIO.*ERRO|ANR in $P|Killing .*$P|Process $P .*died" | cut -c1-220 | sed 's/^/CAIU /' || true; adb logcat -b crash -c; # sem ver o "Sucesso", o pedido entra em 12 s
   adb logcat -d -s FALSO | grep travou || true
   echo "RAPIDO $1, $3 ms: $q de $t pratos na mesa certa"; echo "RAPIDO telas: $(adb logcat -d -s RELOGIO | grep -oE '[A-Z]+ [0-9]+ ms' | cut -d' ' -f1 | sort | uniq -c | tr -s ' ' | tr '\n' ';')"
   if [ $q -lt $t ]; then ruim=1; echo "TRACO $1, $3 ms"; grep -oE ">[0-9?]*&#9;[^&]*" salao.txt | tr '\n' ' ' || true; echo; adb logcat -d -v time -s RELOGIO | grep -E "passo|[A-Z] [0-9]+ ms" | cut -c7-18,40-110 | tail -450 | sed 's/^/TR /'; adb shell cat /data/data/$P/files/diario.txt | tail -90 | sed 's/^/DIARIO /'; fi

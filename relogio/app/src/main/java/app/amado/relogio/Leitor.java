@@ -33,7 +33,7 @@ public class Leitor extends AccessibilityService {
     static Leitor agora;
     static volatile long pausaAte;
 
-    private final Handler tela = new Handler(Looper.getMainLooper());
+    private final Handler tela = new Diario.Linha(Looper.getMainLooper(), this);
     private HandlerThread linha, linhaToque;
     private Handler fundo, toque; // toque: pergunta ao aplicativo o que mudou, sem prender a linha principal nem esperar uma leitura
     private volatile String app = "";
@@ -74,13 +74,14 @@ public class Leitor extends AccessibilityService {
     }
 
     @Override protected void onServiceConnected() {
+        Diario.vigia(this);
         if (linha != null) linha.quit();
         if (linhaToque != null) linhaToque.quit();
         linha = new HandlerThread("leitor");
         linha.start();
         linhaToque = new HandlerThread("toque");
         linhaToque.start();
-        synchronized (this) { fundo = new Handler(linha.getLooper()); toque = new Handler(linhaToque.getLooper()); marcada = 0; }
+        synchronized (this) { fundo = new Diario.Linha(linha.getLooper(), this); toque = new Diario.Linha(linhaToque.getLooper(), this); marcada = 0; }
         Diario.poe(this, "leitura ligada, versão " + BuildConfig.VERSION_NAME);
         agora = this;
         escolhe();
@@ -121,7 +122,9 @@ public class Leitor extends AccessibilityService {
         return true;
     }
 
-    @Override public void onAccessibilityEvent(AccessibilityEvent e) {
+    @Override public void onAccessibilityEvent(AccessibilityEvent e) { try { viu(e); } catch (RuntimeException x) { Diario.erro(this, x); } }
+
+    private void viu(AccessibilityEvent e) {
         if (fundo == null || app.isEmpty() || e.getPackageName() == null || !app.contentEquals(e.getPackageName())) return;
         long ja = SystemClock.uptimeMillis(), a = Math.min(ja, e.getEventTime()); // a: quando aconteceu. Num tablet engasgado o aviso chega bem depois
         switch (e.getEventType()) {
