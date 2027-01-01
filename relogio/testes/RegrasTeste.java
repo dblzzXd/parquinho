@@ -84,6 +84,9 @@ sim("situação do prato", (Regras.situacao(68, 60) + "/" + Regras.situacao(60, 
         sim("p/3 não quebra", Regras.naTela("Picanha argentina na chapa p/3").equals("Picanha argentina na chapa p/\u20603"));
         Regras.Item lan = new Regras.Item("24", "Chiclete de camarao p/2", AGORA.minusMinutes(24), false), det = new Regras.Item("24", "Chiclete de camarao p/2", AGORA.minusMinutes(7), false), novo = new Regras.Item("24", "Agua c/gas", AGORA.plusMinutes(15), false);
         lan.fonte = Regras.LANCADO;
+        Regras.Item semM = new Regras.Item("", lan.nome, lan.hora, false), detM = new Regras.Item("", det.nome, det.hora, false);
+        semM.fonte = Regras.LANCADO;
+        sim("servidor adiantado, sem saber a mesa", Regras.acerto(List.of(detM), List.of(semM), AGORA, 0, false) == null);
         sim("servidor adiantado", igual(Regras.acerto(List.of(det), List.of(lan), AGORA, 0, false), 17, 1) && Regras.acerto(List.of(det), List.of(lan), AGORA, 17, true) == null
                 && igual(Regras.acerto(List.of(novo), List.of(), AGORA, 0, false), 15, 0) && Regras.acerto(List.of(novo), List.of(), AGORA, 17, true) == null
                 && Regras.acerto(List.of(det, det), List.of(lan), AGORA, 0, false) == null && Regras.acerto(List.of(det), List.of(), AGORA, 0, false) == null && Regras.acerto(List.of(det), List.of(lan), AGORA, 0, true) == null);
