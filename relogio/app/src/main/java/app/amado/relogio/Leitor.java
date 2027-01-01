@@ -65,6 +65,14 @@ public class Leitor extends AccessibilityService {
     /** Um pedido que já saiu da tela Itens e espera a resposta. Não se mistura com o próximo, que a pessoa já pode estar lançando. */
     private static final class Envio { String mesa; List<String> itens; boolean inteiro, outro; long em; java.time.LocalDateTime hora; }
     private Envio envio; // só na linha de leitura
+    private Envio deixado; // o pedido que a leitura apagou ao ver o próximo começar: num tablet engasgado, o aviso do toque em Enviar chega depois disso
+    private void deixa(long quando) {
+        List<String> l = junto();
+        if (l.isEmpty() || mesa.isEmpty() || !passouItens && tocados.isEmpty()) return;
+        Envio x = new Envio();
+        x.mesa = mesa; x.itens = l; x.inteiro = completo(); x.em = quando; x.outro = true;
+        deixado = x;
+    }
 
     private void passo(String s) { Diario.poe(this, s); android.util.Log.i("RELOGIO", "passo " + s); }
 
@@ -293,6 +301,22 @@ public class Leitor extends AccessibilityService {
     /** Tocaram em Enviar. Guarda o pedido já: o "Sucesso" só confirma. */
     private void tocouEnviar(String m, AccessibilityEvent e, long quando) {
         if (ultimoEnvio > quando) return; // chegou atrasado: este envio já foi percebido pela tela
+        Envio d = deixado;
+        deixado = null;
+        long agorinha = SystemClock.uptimeMillis();
+        if (d != null && quando < d.em && agorinha - d.em < 15000) { // chegou atrasado: a tela do pedido seguinte já tinha sido lida
+            passo("toque em Enviar, atrasado " + (agorinha - quando) + " ms");
+            if (envio != null) fecha(false);
+            d.em = agorinha;
+            d.hora = Memoria.agora().minusNanos((agorinha - quando) * 1000000L);
+            provavel = false;
+            envio = d;
+            ultimoEnvio = quando;
+            lembra();
+            fundo.removeCallbacks(confere);
+            fundo.postDelayed(confere, RESPOSTA);
+            return;
+        }
         if (!inteiro) try {
             List<Regras.Pedaco> l = new ArrayList<>();
             int q = telaDe(fonte(e), l);
@@ -432,14 +456,14 @@ public class Leitor extends AccessibilityService {
                 if (q == Regras.Qual.ITENS) saiuItens = 0; else if (passouItens && saiuItens == 0) saiuItens = comeco;
                 if (outra) passo("tela " + q + ", " + (comeco - telaEm) + " ms depois de abrir");
                 if (digitando && !passou && (q == Regras.Qual.SENHA || q == Regras.Qual.PRODUTOS || q == Regras.Qual.ITENS)) { digitando = false; lembra(); } // já avançou: o número está inteiro
-                if (q == Regras.Qual.SENHA) { if (outra) senhaEm = comeco; if (!pedindo) limpa(comeco); pedindo = true; break; } // o pedido começa aqui
+                if (q == Regras.Qual.SENHA) { if (outra) senhaEm = comeco; if (!pedindo) { deixa(comeco); limpa(comeco); } pedindo = true; break; } // o pedido começa aqui
                 bruto = texto(l);
                 Memoria.lidoEm = Memoria.agora();
                 List<String> ms = Regras.mesas(l);
                 if ((mesa.isEmpty() || !Regras.pista(mesa).isEmpty()) && ms.size() == 1 && pedindo && (q == Regras.Qual.PRODUTOS || q == Regras.Qual.ITENS || q == Regras.Qual.OUTRA) && poeMesa(ms.get(0), comeco)) passo("mesa pelo título da tela");
                 if (q == Regras.Qual.ENVIADO) { if (outra || envio != null) { boolean certo = false; for (Regras.Pedaco p : l) certo |= Regras.simples(p.texto).startsWith("envio de pedido"); enviou(mesaAntes, comeco, "texto da tela", certo); } }
                 else if (q == Regras.Qual.FALHOU) { if (envio != null) naoFoi(); }
-                else if (q == Regras.Qual.NUMERO) { limpa(); pedindo = false; if (!ms.isEmpty()) { digitando = comeco > avancou; poeMesa(ms.get(0), comeco); } else if (outra) poeMesa("", comeco); } // começa um pedido novo; uma leitura sem número não apaga o que já foi lido
+                else if (q == Regras.Qual.NUMERO) { deixa(comeco); limpa(); pedindo = false; if (!ms.isEmpty()) { digitando = comeco > avancou; poeMesa(ms.get(0), comeco); } else if (outra) poeMesa("", comeco); } // começa um pedido novo; uma leitura sem número não apaga o que já foi lido
                 else if (q == Regras.Qual.ITENS) { itensEm = comeco; provavel = false; itens(l, conta[1]); if (!inteiro && lidas == 0) { depressa = true; } } // abriu, mas a lista ainda não tinha sido montada
                 else if (q == Regras.Qual.PRODUTOS) passouItens = false;
                 else if (q == Regras.Qual.ABERTAS) {
