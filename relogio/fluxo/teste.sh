@@ -152,6 +152,17 @@ adb shell cat /data/data/$P/shared_prefs/rede.xml | grep -q Picanha; echo "OK se
 adb shell cmd connectivity airplane-mode disable
 for i in $(seq 1 25); do if ! adb shell cat /data/data/$P/shared_prefs/rede.xml | grep -q Picanha; then break; fi; sleep 5; done
 N=$(python3 $B campos | cut -d' ' -f1); [ "$N" -ge 6 ]; echo "OK a fila foi embora quando a internet voltou ($N registros)"
+
+# a tela fica apagada e o Android corta a internet de todos os aplicativos: ao acender, o pedido do outro tablet entra na hora, sem dizer "Sem conexão"
+rede() { adb logcat -d -s RELOGIO | grep "rede: " | tail -1 | tr -d '\r'; }
+adb logcat -c; adb shell dumpsys battery unplug; adb shell input keyevent SLEEP; sleep 3; adb shell dumpsys deviceidle force-idle || true; sleep 100
+python3 $B acordou "$(ag)"; adb logcat -c; adb shell input keyevent WAKEUP; S0=$(date +%s)
+for i in $(seq 1 40); do if guardado | grep -q "Peixada da volta"; then break; fi; sleep 0.5; done; S1=$(($(date +%s)-S0)); guardado | grep -q "33.*Peixada da volta"; echo "ao acender: $S1 s; $(rede)"
+adb shell dumpsys deviceidle unforce || true; adb shell dumpsys battery reset; adb shell wm dismiss-keyguard; sleep 1
+[ $S1 -le 9 ]; if adb logcat -d -s RELOGIO | grep -q "rede: Sem conex"; then echo "ERRO disse sem conexão ao acender"; exit 1; fi; echo "OK ao acender a tela, busca na hora"
+# sem internet de verdade: avisa, e volta logo que ela volta
+adb logcat -c; adb shell cmd connectivity airplane-mode enable; for i in $(seq 1 40); do if rede | grep -q "Sem conex"; then break; fi; sleep 5; done; rede; rede | grep -q "Sem conex"; echo "OK avisa quando a internet cai de verdade"
+adb logcat -c; adb shell cmd connectivity airplane-mode disable; S0=$(date +%s); for i in $(seq 1 40); do if rede | grep -q "Junto com"; then break; fi; sleep 1; done; rede | grep -q "Junto com"; S1=$(($(date +%s)-S0)); echo "de volta em $S1 s"; [ $S1 -le 25 ]; echo "OK volta sozinho quando a internet volta"
 if adb logcat -d | grep -A3 "FATAL EXCEPTION" | grep -q $P; then echo "o app caiu"; adb logcat -d | grep -A25 "FATAL EXCEPTION"; exit 1; fi
 
 # dedos rápidos. Num vídeo do restaurante, quem lança rápido leva 130 milésimos entre um toque e outro

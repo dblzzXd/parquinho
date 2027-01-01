@@ -26,6 +26,9 @@ elif q=='cheio': # AGORA do tablet, em minutos desde 1970: pratos de várias mes
 elif q=='adiantado': # AGORA do tablet: prato de um tablet com o relógio 20 min adiantado
     n=datetime.datetime.fromtimestamp(int(sys.argv[2])+1200,datetime.timezone(datetime.timedelta(hours=-3)))
     assert prato('adiantado',{'mesa':'71','nome':'Bobo adiantado p/2','hora':n.strftime('%Y-%m-%dT%H:%M'),'base':60},token())==200
+elif q=='acordou': # AGORA do tablet: prato lançado em outro tablet enquanto este estava com a tela apagada
+    n=datetime.datetime.fromtimestamp(int(sys.argv[2]),datetime.timezone(datetime.timedelta(hours=-3)))
+    assert prato('acordou',{'mesa':'33','nome':'Peixada da volta p/2','hora':n.strftime('%Y-%m-%dT%H:%M'),'base':60},token())==200
 elif q=='fila': # AGORA ARQUIVO: põe na fila do tablet um registro que o banco recusa e, atrás dele, um bom
     import re,xml.sax.saxutils as x
     n=int(sys.argv[2]);h=datetime.datetime.fromtimestamp(n,datetime.timezone(datetime.timedelta(hours=-3))).strftime('%Y-%m-%dT%H:%M')
