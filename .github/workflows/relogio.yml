@@ -56,12 +56,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "telas-${{ inputs.api || 34 }}${{ inputs.so && '-rapido' }}", path: "*.png" }
-      - name: Guardar os prints no ramo de teste
-        if: always() && github.ref != 'refs/heads/main' && (inputs.api || '34') == '34' && !inputs.so
+      - name: Guardar os prints num ramo só deles
+        if: always() && github.ref != 'refs/heads/main'
+        continue-on-error: true
         run: |
-          mkdir -p relogio/telas && mogrify -resize 1000x -format jpg *.png 2>/dev/null || (sudo apt-get install -y -q imagemagick && mogrify -resize 1000x -format jpg *.png)
-          mv *.jpg relogio/telas/ && git config user.name robo && git config user.email robo@users.noreply.github.com
-          git add relogio/telas && git commit -m "Prints do teste" && git push
+          mkdir -p /tmp/telas && (which mogrify >/dev/null || sudo apt-get install -y -q imagemagick >/dev/null) && mogrify -path /tmp/telas -resize 1000x -format jpg *.png
+          cd /tmp/telas && git init -q && git checkout -q -b prints && git config user.name robo && git config user.email robo@users.noreply.github.com && git add . && git commit -qm "Prints de ${{ github.run_id }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" prints:refs/heads/telas-${{ inputs.api || 34 }}${{ inputs.so && '-rapido' }}
       - if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         env: { GH_TOKEN: "${{ github.token }}" }
         run: gh release create "relogio-${{ github.run_number }}" relogio.apk --title "Relógio na tela ${{ github.run_number }}" --notes "Abra relogio.apk no tablet para instalar."

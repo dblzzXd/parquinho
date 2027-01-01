@@ -41,7 +41,7 @@ if [ -f antiga/relogio.apk ]; then
 fi
 adb install -r relogio.apk; adb install -r relogio-teste.apk; adb install -r falso.apk
 adb shell appops set $P SYSTEM_ALERT_WINDOW allow
-adb shell pm grant $P android.permission.POST_NOTIFICATIONS
+adb shell pm grant $P android.permission.POST_NOTIFICATIONS || true # não existe antes do Android 13
 adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1
 adb shell am start -W -n $P/.MainActivity; sleep 4; foto 1-ajustes
 visivel "Relogio na tela"; echo "OK relógio na tela"
@@ -120,9 +120,11 @@ abre() { set -- $(quadro "Relogio na tela"); adb shell input tap $((($1+$3)/2)) 
 abre; foto 16-lista-cheia; set -- $(quadro "Analista dos pratos"); adb shell input swipe $((($1+$3)/2)) $(($4-150)) $((($1+$3)/2)) $(($2+350)) 400; sleep 2; foto 16b-rolada
 abre; abre; foto 16c-abriu-de-novo; visivel "Analista dos pratos"
 # tirar da lista vale só para aquele prato daquela mesa
-N0=$(guardado | grep -c "&#9;9</string>" || true); set -- $(quadro "Analista dos pratos"); adb shell input tap $((($1+$3)/2)) $(($2+($4-$2)*35/100)); sleep 2; foto 17-tirar
-adb shell input tap $(($3-160)) $(($2+($4-$2)*35/100)); sleep 2; foto 17b-tirou; guardado | grep "&#9;9</string>" || true
-[ "$(guardado | grep -c '&#9;9</string>')" = $((N0+1)) ]; echo "OK tirar da lista vale só para aquele prato"; abre
+tirados() { guardado | grep -c "&#9;9</string>" || true; }
+N0=$(tirados); for f in 35 45 55 65; do
+  set -- $(quadro "Analista dos pratos"); Y=$(($2+($4-$2)*f/100)); adb shell input tap $((($1+$3)/2)) $Y; sleep 2; foto 17-tirar-$f
+  adb shell input tap $(($3-160)) $Y; sleep 2; foto 17b-tirou-$f; if [ "$(tirados)" -gt $N0 ]; then break; fi
+done; guardado | grep "&#9;9</string>"; [ "$(tirados)" = $((N0+1)) ]; echo "OK tirar da lista vale só para aquele prato"; abre
 # atualizar com a leitura ligada não pode desligar a leitura
 adb install -r relogio-teste.apk; sleep 8; adb logcat -c; adb shell am start -W -S -n app.amado.falso/.Tela; sleep 5
 adb logcat -d -s RELOGIO | grep -q " ms"; echo "OK a leitura continua depois de atualizar"
