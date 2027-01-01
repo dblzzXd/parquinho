@@ -128,8 +128,8 @@ final class Painel {
 
     /** Tudo o que o tablet sabe do salão. */
     void mostraSalao() {
-        String parada = Leitor.parada(c);
-        monta("Salão", Memoria.movimento(c) + ".\n" + Rede.estado(c) + (parada.isEmpty() ? "" : "\n" + parada), Memoria.pratos(c), Memoria.foraDoSalao(c));
+        String parada = Leitor.parada(c), falta = Memoria.falta(c);
+        monta("Salão", Memoria.movimento(c) + ".\n" + Rede.estado(c) + (parada.isEmpty() ? "" : "\n" + parada) + (falta.isEmpty() ? "" : "\n" + falta), Memoria.pratos(c), Memoria.foraDoSalao(c));
     }
 
     private void monta(String nome, String sub, List<Regras.Item> itens, List<Regras.Item> fora) {
@@ -188,7 +188,7 @@ final class Painel {
         nome.setText(i.nome);
         nome.setMaxLines(2);
         nome.setEllipsize(TextUtils.TruncateAt.END);
-        diz.setText(Regras.situacao(m, lim));
+        diz.setText(Regras.situacao(m, lim) + (i.mesa.isEmpty() ? ". Abra a Detalhada da mesa" : ""));
         diz.setPadding(0, dp(5), 0, 0);
         meio.addView(nome);
         meio.addView(diz);
