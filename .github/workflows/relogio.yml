@@ -52,7 +52,7 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_tablet
-          script: bash relogio/fluxo/visual.sh
+          script: bash relogio/fluxo/teste.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "telas-${{ inputs.api || 34 }}${{ inputs.so && '-rapido' }}", path: "*.png" }
