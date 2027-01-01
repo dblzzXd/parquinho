@@ -152,11 +152,12 @@ if adb logcat -d | grep -A3 "FATAL EXCEPTION" | grep -q $P; then echo "o app cai
 # dedos rápidos. Num vídeo do restaurante, quem lança rápido leva 130 milésimos entre um toque e outro
 fi
 ruim=0
-corre() { # nome, mesas, intervalo, jeito do aplicativo, espera no fim
+conta() { guardado > salao.txt; t=0; q=0; for m in $(echo "$1" | tr , ' '); do for p in "Moqueca de polvo p/2" "File ao funghi p/3" "Lasanha de camarao"; do t=$((t+1)); if grep -q ">$m&#9;$p" salao.txt; then q=$((q+1)); fi; done; done; }
+corre() { # nome, mesas, intervalo, jeito do aplicativo
   if [ -n "$SO" ] && ! echo "$1" | grep -qE "$SO"; then return 0; fi
-  adb logcat -c; adb shell am start -W -S -n app.amado.falso/.Tela --es mesas "$2" --ei passo $3 $4 > /dev/null
-  for i in $(seq 1 240); do if adb logcat -d -s FALSO | grep -q "acabou="; then break; fi; sleep 1; done; adb logcat -d -s FALSO | grep -q "acabou=" || echo "AVISO o teste acabou antes dos toques"; sleep ${5:-3}; guardado > salao.txt; adb logcat -d -s FALSO | grep travou || true
-  t=0; q=0; for m in $(echo "$2" | tr , ' '); do for p in "Moqueca de polvo p/2" "File ao funghi p/3" "Lasanha de camarao"; do t=$((t+1)); if grep -q ">$m&#9;$p" salao.txt; then q=$((q+1)); fi; done; done
+  adb shell am force-stop app.amado.falso; sleep 1; adb logcat -c; adb shell am start -W -S -n app.amado.falso/.Tela --es mesas "$2" --ei passo $3 $4 > /dev/null
+  for i in $(seq 1 240); do if adb logcat -d -s FALSO | grep -q "acabou="; then break; fi; sleep 1; done; adb logcat -d -s FALSO | grep -q "acabou=" || echo "AVISO o teste acabou antes dos toques"; sleep 3; for i in $(seq 1 7); do conta "$2"; if [ $q = $t ]; then break; fi; sleep 3; done; # sem ver o "Sucesso", o pedido entra em 12 s
+  adb logcat -d -s FALSO | grep travou || true
   echo "RAPIDO $1, $3 ms: $q de $t pratos na mesa certa"; echo "RAPIDO telas: $(adb logcat -d -s RELOGIO | grep -oE '[A-Z]+ [0-9]+ ms' | cut -d' ' -f1 | sort | uniq -c | tr -s ' ' | tr '\n' ';')"
   if [ $q -lt $t ]; then ruim=1; echo "TRACO $1, $3 ms"; grep -oE ">[0-9?]*&#9;[^&]*" salao.txt | tr '\n' ' ' || true; echo; adb logcat -d -v time -s RELOGIO | grep -E "passo|[A-Z] [0-9]+ ms" | cut -c7-18,40-110 | tail -450 | sed 's/^/TR /'; fi
 }
@@ -170,10 +171,10 @@ corre "mesma janela" 18,19,20 300 "--ez uma true"; corre "mesma janela" 24,26,30
 corre "sem títulos" 51,52,53 300 "--ez semTitulo true"; corre "sem títulos e sem os toques" 54,55,56 700 "--ez semTitulo true --ez surdo true"
 corre "lerdo e sem títulos" 65,66,67 300 "--ez semTitulo true --ez lerdo true"
 # o "Sucesso" nunca é visto: depois da espera, o pedido entra assim mesmo
-corre "sem Sucesso" 57,58,59 300 "--ez calado true" 18; corre "sem Sucesso e sem os toques" 60,61,62 700 "--ez calado true --ez surdo true" 18
+corre "sem Sucesso" 57,58,59 300 "--ez calado true"; corre "sem Sucesso e sem os toques" 60,61,62 700 "--ez calado true --ez surdo true"
 grep -E ">(\?|)&#9;" salao.txt || true
 # o envio deu erro: nada entra na lista
-r0=$ruim; corre "envio com erro" 63,64 400 "--ez falha true" 18; ruim=$r0
+r0=$ruim; q=0; corre "envio com erro" 63,64 400 "--ez falha true"; ruim=$r0; if [ $q -gt 0 ]; then echo "ERRO pedido que não foi entrou na lista"; ruim=1; fi
 if [ -n "$SO" ]; then [ $ruim = 0 ]; exit; fi
 if grep -qE ">(63|64)&#9;(Moqueca de polvo|File ao funghi|Lasanha de camarao)" salao.txt; then echo "ERRO pedido que não foi entrou na lista"; exit 1; fi; echo "OK envio com erro não entra na lista"
 adb shell cat /data/data/$P/files/diario.txt | tail -60 | sed "s/^/DIARIO /"

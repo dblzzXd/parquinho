@@ -114,7 +114,7 @@ public class Leitor extends AccessibilityService {
     /** Só vale se for mais novo do que aquilo que definiu a mesa atual. */
     private synchronized boolean poeMesa(String m, long quando) {
         if (quando < mesaEm) return false;
-        if (!m.equals(mesa)) Diario.poe(this, m.isEmpty() ? "sem mesa" : "mesa " + m);
+        if (!m.equals(mesa)) passo(m.isEmpty() ? "sem mesa" : "mesa " + m);
         mesa = m;
         mesaEm = quando;
         return true;
@@ -380,7 +380,7 @@ public class Leitor extends AccessibilityService {
                 if (mesa.isEmpty() && ms.size() == 1 && pedindo && (q == Regras.Qual.PRODUTOS || q == Regras.Qual.ITENS || q == Regras.Qual.OUTRA) && poeMesa(ms.get(0), comeco)) passo("mesa pelo título da tela");
                 if (q == Regras.Qual.ENVIADO) { if (outra || envio != null) { boolean certo = false; for (Regras.Pedaco p : l) certo |= Regras.simples(p.texto).startsWith("envio de pedido"); enviou(mesaAntes, comeco, "texto da tela", certo); } }
                 else if (q == Regras.Qual.FALHOU) { if (envio != null) naoFoi(); }
-                else if (q == Regras.Qual.NUMERO) { limpa(); pedindo = false; poeMesa(ms.isEmpty() ? "" : ms.get(0), comeco); } // começa um pedido novo
+                else if (q == Regras.Qual.NUMERO) { limpa(); pedindo = false; if (!ms.isEmpty()) poeMesa(ms.get(0), comeco); else if (outra) poeMesa("", comeco); } // começa um pedido novo; uma leitura sem número não apaga o que já foi lido
                 else if (q == Regras.Qual.ITENS) { provavel = false; itens(l, conta[1]); if (!inteiro && lidas == 0) { depressa = true; } } // abriu, mas a lista ainda não tinha sido montada
                 else if (q == Regras.Qual.PRODUTOS) passouItens = false;
                 else if (q == Regras.Qual.ABERTAS) {
@@ -438,6 +438,7 @@ public class Leitor extends AccessibilityService {
     private List<AccessibilityNodeInfo> raizes() {
         List<AccessibilityNodeInfo> l = new ArrayList<>();
         // do Android 13 em diante, pede vários pedaços da tela de uma vez: menos idas e vindas
+        if (Build.VERSION.SDK_INT >= 33) clearCache(); // o Android guarda uma cópia da tela, que pode ser de antes do último toque
         AccessibilityNodeInfo r = Build.VERSION.SDK_INT >= 33 ? getRootInActiveWindow(JUNTO) : getRootInActiveWindow();
         if (r != null && r.getPackageName() != null && app.contentEquals(r.getPackageName())) { l.add(r); return l; }
         for (AccessibilityWindowInfo w : getWindows()) { // da janela de cima para a de baixo
