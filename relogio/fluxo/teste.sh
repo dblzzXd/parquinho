@@ -127,9 +127,10 @@ N0=$(tirados); for f in 35 45 55 65; do
   adb shell input tap $(($3-160)) $Y; sleep 2; foto 17b-tirou-$f; if [ "$(tirados)" -gt $N0 ]; then break; fi
 done; guardado | grep "&#9;9</string>"; [ "$(tirados)" = $((N0+1)) ]; echo "OK tirar da lista vale só para aquele prato"; abre
 # separar por praça: só neste tablet, e só se a pessoa quiser
-adb shell am start -W -n $P/.MainActivity; sleep 1; clica 'content-desc="Praça 2"'; sleep 1; clica 'content-desc="Praça 2"'; sleep 1; clica 'content-desc="Praça 1"'; sleep 1; foto 18-praca-ajustes
+adb shell settings put system user_rotation 1; sleep 2; adb shell am start -W -n $P/.MainActivity; sleep 1; for i in 1 2; do adb shell input swipe 800 900 800 2100 300; sleep 1; done
+clica 'content-desc="Praça 2"'; sleep 1; clica 'content-desc="Praça 2"'; sleep 1; clica 'content-desc="Praça 1"'; sleep 1; foto 18-praca-ajustes
 adb shell cat /data/data/$P/shared_prefs/relogio.xml | grep -q 'name="pracas" value="1"'; abre; foto 18b-praca-lista; abre
-clica 'content-desc="Todas as praças"'; adb shell cat /data/data/$P/shared_prefs/relogio.xml | grep -q 'name="pracas" value="0"'; echo "OK separa por praça e volta para todas"; adb shell input keyevent HOME; sleep 2
+clica 'content-desc="Todas as praças"'; adb shell cat /data/data/$P/shared_prefs/relogio.xml | grep -q 'name="pracas" value="0"'; echo "OK separa por praça e volta para todas"; adb shell input keyevent HOME; sleep 2; adb shell settings put system user_rotation 0; sleep 2
 # atualizar com a leitura ligada não pode desligar a leitura
 adb install -r relogio-teste.apk; sleep 8; adb logcat -c; adb shell am start -W -S -n app.amado.falso/.Tela; sleep 5
 adb logcat -d -s RELOGIO | grep -q " ms"; echo "OK a leitura continua depois de atualizar"
