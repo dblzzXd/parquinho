@@ -83,6 +83,7 @@ public class Leitor extends AccessibilityService {
         linhaToque.start();
         synchronized (this) { fundo = new Diario.Linha(linha.getLooper(), this); toque = new Diario.Linha(linhaToque.getLooper(), this); marcada = 0; }
         Diario.poe(this, "leitura ligada, versão " + BuildConfig.VERSION_NAME);
+        retoma();
         agora = this;
         escolhe();
     }
@@ -119,6 +120,7 @@ public class Leitor extends AccessibilityService {
         if (!m.equals(mesa)) passo(m.isEmpty() ? "sem mesa" : "mesa " + m);
         mesa = m;
         mesaEm = quando;
+        lembra();
         return true;
     }
 
@@ -160,7 +162,7 @@ public class Leitor extends AccessibilityService {
                 }
                 if (qual == Regras.Qual.PRODUTOS && produto != null && Regras.prato(produto)) preco = true; // na tela Produtos, nome de prato já basta
                 // linha com nome e preço: é um produto. Não espera a leitura da tela Produtos, nem o recado "Item adicionado!", que atrasa quando há outro na frente
-                if (qual != Regras.Qual.ABERTAS && qual != Regras.Qual.ITENS && preco && produto != null) { String p = Regras.legivel(produto); fundo.post(() -> tocados.add(p)); Diario.poe(this, "tocou em " + p); }
+                if (qual != Regras.Qual.ABERTAS && qual != Regras.Qual.ITENS && preco && produto != null) { String p = Regras.legivel(produto); fundo.post(() -> { tocados.add(p); lembra(); }); Diario.poe(this, "tocou em " + p); }
                 if (senha) return;
                 if (b.matches("[0-9]")) break;
                 telaEm = ja; // um toque quase sempre troca de tela, mesmo quando o aplicativo não avisa
@@ -210,9 +212,41 @@ public class Leitor extends AccessibilityService {
     }
 
 
+    /* ---------- o pedido em andamento fica guardado: se o Android fechar o app no meio, ele continua de onde parou ---------- */
+    private final Runnable lembrete = this::guardaPedido;
+    private void lembra() { fundo.removeCallbacks(lembrete); fundo.post(lembrete); }
+    private android.content.SharedPreferences pasta() { return getSharedPreferences("pedido", MODE_PRIVATE); }
+    private void guardaPedido() {
+        android.content.SharedPreferences.Editor e = pasta().edit().putLong("quando", System.currentTimeMillis()).putString("mesa", mesa).putBoolean("pedindo", pedindo).putBoolean("itens", passouItens)
+                .putString("pedido", String.join("\n", pedido)).putString("tocados", String.join("\n", tocados)).remove("envio");
+        if (envio != null) e.putString("envio", envio.mesa + "\n" + envio.hora + "\n" + String.join("\n", envio.itens));
+        e.apply();
+    }
+    private static List<String> linhas(String s) { List<String> l = new ArrayList<>(); for (String x : s.split("\n")) if (!x.isEmpty()) l.add(x); return l; }
+    private void retoma() {
+        android.content.SharedPreferences p = pasta();
+        long faz = System.currentTimeMillis() - p.getLong("quando", 0);
+        if (faz < 0 || faz > 600000) return;
+        mesa = p.getString("mesa", "");
+        pedindo = p.getBoolean("pedindo", false);
+        passouItens = p.getBoolean("itens", false);
+        if (passouItens) saiuItens = SystemClock.uptimeMillis();
+        pedido.addAll(linhas(p.getString("pedido", "")));
+        tocados.addAll(linhas(p.getString("tocados", "")));
+        String[] v = p.getString("envio", "").split("\n", 3);
+        if (v.length == 3) try {
+            Envio x = new Envio();
+            x.mesa = v[0]; x.hora = java.time.LocalDateTime.parse(v[1]); x.itens = linhas(v[2]); x.inteiro = true; x.em = SystemClock.uptimeMillis();
+            envio = x;
+            fundo.postDelayed(confere, RESPOSTA);
+        } catch (RuntimeException e) { /* guardado pela metade */ }
+        if (!mesa.isEmpty() || envio != null) passo("retomou: mesa " + (mesa.isEmpty() ? "?" : mesa) + ", " + (pedido.size() + tocados.size()) + " itens" + (envio == null ? "" : ", e um envio esperando"));
+        marca(SystemClock.uptimeMillis(), true); // o que há na tela agora?
+    }
+
     /** Começou outro pedido. Se o aviso chegou atrasado e a tela Itens dele já foi lida, ela fica. */
     private void limpa(long quando) { if (itensEm > quando) tocados.clear(); else limpa(); }
-    private void limpa() { pedido.clear(); tocados.clear(); inteiro = passouItens = false; saiuItens = 0; linhas = lidas = 0; if (envio != null) envio.outro = true; }
+    private void limpa() { pedido.clear(); tocados.clear(); inteiro = passouItens = false; saiuItens = 0; linhas = lidas = 0; if (envio != null) envio.outro = true; lembra(); }
 
     /** A tela em que está este botão, mesmo que ela já esteja deslizando para fora. Devolve quantas linhas tem a maior lista. */
     private static int telaDe(AccessibilityNodeInfo n, List<Regras.Pedaco> l) {
@@ -243,6 +277,7 @@ public class Leitor extends AccessibilityService {
         // só é a lista inteira se o Android disser quantas linhas ela tem: lida enquanto ainda era montada, já faltou prato
         if (!i.isEmpty() && quantas > 0 && quantas <= q) { pedido.clear(); pedido.addAll(i); inteiro = true; }
         else { inteiro = false; for (String n : i) if (!pedido.contains(n)) pedido.add(n); }
+        lembra();
     }
 
     /** Tocaram em Enviar. Guarda o pedido já: o "Sucesso" só confirma. */
@@ -279,6 +314,7 @@ public class Leitor extends AccessibilityService {
         if (mesa.equals(m)) { poeMesa("", x.em); pedindo = false; }
         provavel = false;
         envio = x;
+        lembra();
         ultimoEnvio = x.em;
         fundo.removeCallbacks(confere);
         fundo.postDelayed(confere, RESPOSTA);
@@ -304,6 +340,7 @@ public class Leitor extends AccessibilityService {
         enviouEm = SystemClock.uptimeMillis();
         passo(visto ? "pedido confirmado" : "pedido dado como enviado, sem ver o Sucesso");
         registra(x.mesa, x.itens, x.hora, visto, x.inteiro);
+        lembra();
         Diario.guarda(this);
     }
 
@@ -317,6 +354,7 @@ public class Leitor extends AccessibilityService {
         if (pedido.isEmpty()) pedido.addAll(x.itens);
         if (mesa.isEmpty()) poeMesa(x.mesa, SystemClock.uptimeMillis());
         pedindo = true;
+        lembra();
     }
 
     private void registra(String m, List<String> l, java.time.LocalDateTime quando, boolean visto, boolean tudo) {
