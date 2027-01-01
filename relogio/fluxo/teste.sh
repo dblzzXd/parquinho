@@ -131,14 +131,15 @@ if adb logcat -d | grep -A3 "FATAL EXCEPTION" | grep -q $P; then echo "o app cai
 
 # dedos rápidos. Num vídeo do restaurante, quem lança rápido leva 130 milésimos entre um toque e outro
 ruim=0
-corre() { # nome, mesas, intervalo, avisa a troca de tela
-  adb logcat -c; adb shell am start -W -S -n app.amado.falso/.Tela --es mesas "$2" --ei passo $3 --ez janelas $4 > /dev/null
-  for i in $(seq 1 60); do if adb logcat -d -s FALSO | grep -q "acabou="; then break; fi; sleep 1; done; sleep 3; guardado > salao.txt
+corre() { # nome, mesas, intervalo, jeito do aplicativo
+  adb logcat -c; adb shell am start -W -S -n app.amado.falso/.Tela --es mesas "$2" --ei passo $3 $4 > /dev/null
+  for i in $(seq 1 90); do if adb logcat -d -s FALSO | grep -q "acabou="; then break; fi; sleep 1; done; sleep 3; guardado > salao.txt; adb logcat -d -s FALSO | grep travou || true
   t=0; q=0; for m in $(echo "$2" | tr , ' '); do for p in "Moqueca de polvo p/2" "File ao funghi p/3" "Lasanha de camarao"; do t=$((t+1)); if grep -q ">$m&#9;$p" salao.txt; then q=$((q+1)); fi; done; done
-  echo "RAPIDO $1, $3 ms: $q de $t pratos na mesa certa"; echo "RAPIDO demora: $(adb logcat -d -s RELOGIO | grep -oE '[A-Z]+ [0-9]+ ms' | sort | uniq -c | sort -rn | head -12 | tr -s ' ' | tr '\n' ';')"
-  if [ $3 -ge 130 ] && [ $q -lt $t ]; then ruim=1; fi
+  echo "RAPIDO $1, $3 ms: $q de $t pratos na mesa certa"; echo "RAPIDO telas: $(adb logcat -d -s RELOGIO | grep -oE '[A-Z]+ [0-9]+ ms' | cut -d' ' -f1 | sort | uniq -c | tr -s ' ' | tr '\n' ';')"
+  if [ $q -lt $t ]; then ruim=1; fi
 }
-corre "com janelas" 31,32,33 300 true; corre "com janelas" 27,28,29 130 true; corre "com janelas" 36,37,39 80 true
-corre "sem janelas" 40,42,43 300 false; corre "sem janelas" 15,16,17 130 false; corre "sem janelas" 18,19,20 80 false
+corre "telas que deslizam" 31,32,33 700; corre "telas que deslizam" 27,28,29 300; corre "telas que deslizam" 36,37,39 130
+corre "sem avisar os toques" 40,42,43 700 "--ez surdo true"; corre "sem avisar os toques" 15,16,17 400 "--ez surdo true"
+corre "mesma janela" 18,19,20 300 "--ez uma true"; corre "mesma janela" 24,26,30 130 "--ez uma true"
 grep -E ">(\?|)&#9;" salao.txt || true
 [ $ruim = 0 ]; echo "OK lê quem lança rápido"
