@@ -80,6 +80,7 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
     private final BroadcastReceiver tela = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             relogio.removeCallbacks(passa);
+            if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) Rede.acordou();
             if (!Intent.ACTION_SCREEN_OFF.equals(i.getAction())) relogio.post(passa); // tela acesa ou hora do tablet corrigida
         }
     };

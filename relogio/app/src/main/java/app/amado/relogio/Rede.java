@@ -2,6 +2,8 @@ package app.amado.relogio;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.net.ConnectivityManager;
+import android.net.Network;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
@@ -12,7 +14,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.SocketTimeoutException;
 import java.net.URL;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -22,6 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Scanner;
 import java.util.function.Consumer;
+import javax.net.ssl.SSLException;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -47,6 +52,12 @@ final class Rede {
     private static int espera = PASSO;
     private static volatile long contato = -1;
     private static volatile String problema = "";
+    private static volatile boolean ligada;
+    /** Falhas seguidas desde o último contato ou desde que a tela acendeu, e quando começaram. */
+    private static volatile int falhas, rodadas, perdidas;
+    private static volatile long falhaEm;
+    private static volatile String motivo = "";
+    private static String dito = "";
     private static volatile int mandou, recebeu;
     private static volatile LocalDateTime mandouEm, recebeuEm;
     private static volatile String erroEnvio = "";
@@ -56,6 +67,15 @@ final class Rede {
         if (!junto(x)) return "";
         int f = c == null ? 0 : fila().length();
         return "Desde que o relógio ligou: mandou " + mandou + as(mandouEm) + ", recebeu " + recebeu + as(recebeuEm) + "." + (f > 0 ? " Esperando para ir: " + f + "." : "") + (erroEnvio.isEmpty() ? "" : " " + erroEnvio);
+    }
+    /** Para a tela O que foi lido: por que a conexão falhou. */
+    static String falha(Context x) { return !junto(x) ? "" : perdidas == 0 ? "\nNenhuma falha de conexão em " + rodadas + " tentativas." : "\nFalhou " + perdidas + " de " + rodadas + " tentativas. A última: " + motivo; }
+    private static String porque(Exception e) {
+        String s = e instanceof UnknownHostException ? "o Wi-Fi não achou o endereço do banco" : e instanceof SocketTimeoutException ? "o banco demorou demais para responder"
+                : e instanceof SSLException ? "a conexão segura não fechou (confira a data e a hora do tablet)" : e instanceof JSONException ? "outra página respondeu no lugar do banco (o Wi-Fi pede login?)"
+                : e instanceof IOException ? "a conexão caiu no caminho" : "erro do aplicativo";
+        LocalDateTime h = Memoria.agora();
+        return String.format("%02d:%02d, ", h.getHour(), h.getMinute()) + s + " [" + e.getClass().getSimpleName() + "].";
     }
     /** A tela de ajustes, quando está aberta. */
     static Runnable aoMudar;
@@ -73,10 +93,19 @@ final class Rede {
             HandlerThread l = new HandlerThread("rede", Process.THREAD_PRIORITY_BACKGROUND); // nunca disputa com o aplicativo de pedidos
             l.start();
             fundo = new Diario.Linha(l.getLooper(), c);
+            try { // o Wi-Fi voltou: não espera a próxima volta
+                c.getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(new ConnectivityManager.NetworkCallback() { @Override public void onAvailable(Network n) { if (ligada) ja(); } });
+            } catch (RuntimeException e) { Diario.erro(c, e); }
         }
+        ligada = true;
         ja();
     }
-    static void desliga() { if (fundo != null) fundo.removeCallbacks(volta); }
+    static void desliga() { ligada = false; if (fundo != null) fundo.removeCallbacks(volta); }
+    /** Com a tela apagada o tablet não busca nada, e o tempo de espera do Android para junto. Ao acender, busca na hora, sem chamar isso de falta de conexão. */
+    static void acordou() {
+        if (!ligada || fundo == null) return;
+        fundo.post(() -> { falhas = 0; ja(); });
+    }
     private static void ja() { fundo.removeCallbacks(volta); fundo.post(volta); }
     private static void avisa() { tela.post(() -> { if (aoMudar != null) aoMudar.run(); if (Servico.agora != null) Servico.agora.redesenha(); }); }
 
@@ -86,6 +115,7 @@ final class Rede {
         return !junto(x) ? "Este tablet está sozinho: mostra só o que passa por ele."
                 : !problema.isEmpty() ? problema
                 : noAr() ? "Junto com os outros tablets."
+                : falhas < 3 || SystemClock.elapsedRealtime() - falhaEm < 45000 ? "Conectando com os outros tablets…"
                 : "Sem conexão agora. Os pedidos dos outros entram quando a internet voltar.";
     }
 
@@ -243,9 +273,9 @@ final class Rede {
         @Override public void run() {
             fundo.removeCallbacks(this);
             if (!junto(c)) return;
-            String antes = estado(c);
             boolean acordado = c.getSystemService(PowerManager.class).isInteractive();
             if (acordado || fila().length() > 0) try {
+                rodadas++;
                 confereToken();
                 Falha ruim = null;
                 try { enviaFila(); erroEnvio = ""; } catch (Falha e) { ruim = e; erroEnvio = "O envio foi recusado (erro " + e.codigo + ")."; } // não conseguir mandar não impede de receber
@@ -253,28 +283,35 @@ final class Rede {
                 if (ruim != null) throw ruim;
                 contato = SystemClock.elapsedRealtime();
                 problema = "";
+                falhas = 0;
                 espera = PASSO;
             } catch (Falha e) {
                 if (e.codigo == 401) token = "";
                 problema = !junto(c) ? "" : e.codigo == 403 ? "O banco ainda não liberou os pratos: falta publicar as regras no Firebase." : e.codigo == 429 ? "O limite grátis de hoje acabou. Por enquanto, só os pedidos deste tablet." : "O banco respondeu com erro " + e.codigo + ". Tentando de novo.";
-                espera = e.codigo == 429 ? 600000 : Math.min(espera * 2, 120000);
-            } catch (IOException | JSONException | RuntimeException e) { espera = Math.min(espera * 2, 60000); } // nada daqui pode derrubar o relógio
-            if (!estado(c).equals(antes)) avisa();
+                espera = e.codigo == 429 ? 600000 : Math.min(Math.max(espera, PASSO) * 2, 120000);
+            } catch (IOException | JSONException | RuntimeException e) { // nada daqui pode derrubar o relógio
+                if (falhas++ == 0) falhaEm = SystemClock.elapsedRealtime();
+                perdidas++;
+                motivo = porque(e);
+                espera = falhas > 3 ? PASSO : 1500 << falhas; // 3, 6 e 12 s: um tropeço do Wi-Fi não deixa o tablet um minuto parado
+            }
+            String s = estado(c);
+            if (!s.equals(dito)) { dito = s; String d = "rede: " + s + (falhas > 0 ? " " + motivo : ""); Diario.poe(c, d); android.util.Log.i("RELOGIO", d); avisa(); }
             fundo.postDelayed(this, espera);
         }
     };
 
     /** Uma conexão velha costuma cair na primeira tentativa depois que o Wi-Fi oscila: tenta de novo na hora. Repetir é seguro, porque o registro tem nome fixo. */
     private static String pede(String url, String corpo, boolean comToken) throws IOException {
-        try { return pedeUma(url, corpo, comToken); }
+        try { return pedeUma(url, corpo, comToken, 7000); } // a velha não dá sinal de que morreu: espera pouco por ela
         catch (Falha e) { throw e; }
-        catch (IOException e) { return pedeUma(url, corpo, comToken); }
+        catch (IOException e) { return pedeUma(url, corpo, comToken, 15000); }
     }
-    private static String pedeUma(String url, String corpo, boolean comToken) throws IOException {
+    private static String pedeUma(String url, String corpo, boolean comToken, int prazo) throws IOException {
         HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
         try {
-            h.setConnectTimeout(10000);
-            h.setReadTimeout(15000);
+            h.setConnectTimeout(Math.min(prazo, 10000));
+            h.setReadTimeout(prazo);
             h.setDoOutput(true);
             h.setRequestProperty("Content-Type", "application/json");
             if (comToken) h.setRequestProperty("Authorization", "Bearer " + token);
