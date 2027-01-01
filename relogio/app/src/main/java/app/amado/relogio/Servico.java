@@ -81,6 +81,7 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
     @Override public void onCreate() {
         super.onCreate();
         Ajustes.migra(this);
+        Ajustes.devolvePratos(this);
         avisoFixo();
         if (!Settings.canDrawOverlays(this)) { stopSelf(); return; }
         wm = getSystemService(WindowManager.class);

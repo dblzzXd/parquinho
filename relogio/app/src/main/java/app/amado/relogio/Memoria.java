@@ -20,6 +20,7 @@ final class Memoria {
     private Memoria() {}
     static final int SOME = 30;          // minutos depois do limite em que o prato sai da lista: quase sempre já foi entregue
     static final int DE_NOVO = 15;       // segundo e último aviso
+    private static final int TIRADO = 9; // no lugar do aviso: a pessoa tirou este prato da lista
     static final int VALE = 60;          // a contagem de mesas abertas vale por uma hora
 
     static List<Regras.Item> tela = new ArrayList<>();
@@ -126,8 +127,20 @@ final class Memoria {
         return null;
     }
 
+    /** A pessoa tirou este prato da lista. Fica guardado, escondido, para a Detalhada ou outro tablet não trazerem de volta. */
+    static void tira(Context c, Regras.Item i) {
+        carrega(c);
+        Regras.Item x = igual(i);
+        if (x == null) { x = i; vistos.put(i.chave(), i); }
+        avisado.put(x.chave(), TIRADO);
+        guarda(c);
+    }
+    private static boolean tirado(Regras.Item i) { Regras.Item x = igual(i); return x != null && avisado.getOrDefault(x.chave(), 0) == TIRADO; }
+
     private static void anota(Context c, Regras.Item i, boolean novo) {
         Regras.Item velho = igual(i);
+        if (velho == null && !i.mesa.isEmpty()) { velho = igual(new Regras.Item("", i.nome, i.hora, false)); } // estava como "Mesa ?": agora se sabe qual é
+        boolean semMesa = velho != null && velho.mesa.isEmpty() && !i.mesa.isEmpty();
         if (velho != null && velho.nome.length() > i.nome.length()) { Regras.Item x = new Regras.Item(i.mesa, velho.nome, i.hora, i.saiu); x.base = i.base; i = x; } // fica o nome inteiro
         int est = 0;
         if (velho != null) { i.base = velho.base; est = avisado.getOrDefault(velho.chave(), 0); vistos.remove(velho.chave()); avisado.remove(velho.chave()); }
@@ -135,7 +148,7 @@ final class Memoria {
         if (i.minutos(agora()) > Regras.limite(i) + SOME) return;
         vistos.put(i.chave(), i);
         avisado.put(i.chave(), est);
-        if (velho == null && !Ajustes.fora(c, i.nome)) Rede.manda(i);
+        if ((velho == null || semMesa) && !Ajustes.fora(c, i.nome)) Rede.manda(i);
     }
 
     /** "Envio de Pedido: Sucesso". */
@@ -165,7 +178,7 @@ final class Memoria {
     }
 
     /** Os pratos da mesa que está na tela. */
-    static List<Regras.Item> daTela(Context c) { List<Regras.Item> r = new ArrayList<>(); for (Regras.Item i : tela) if (!Ajustes.fora(c, i.nome)) r.add(i); return r; }
+    static List<Regras.Item> daTela(Context c) { List<Regras.Item> r = new ArrayList<>(); for (Regras.Item i : tela) if (!Ajustes.fora(c, i.nome) && !tirado(i)) r.add(i); return r; }
     static List<Regras.Item> foraDaConta(Context c) { List<Regras.Item> r = new ArrayList<>(); for (Regras.Item i : tela) if (Ajustes.fora(c, i.nome)) r.add(i); return r; }
     /** O que foi lançado e não conta como prato: um de cada nome, o mais novo primeiro. */
     static List<Regras.Item> foraDoSalao(Context c) {
@@ -181,7 +194,7 @@ final class Memoria {
         carrega(c);
         LocalDateTime a = agora();
         List<Regras.Item> r = new ArrayList<>();
-        for (Regras.Item i : vistos.values()) if (!Ajustes.fora(c, i.nome) && i.minutos(a) <= Regras.limite(i) + SOME) r.add(i);
+        for (Regras.Item i : vistos.values()) if (!Ajustes.fora(c, i.nome) && avisado.getOrDefault(i.chave(), 0) != TIRADO && i.minutos(a) <= Regras.limite(i) + SOME) r.add(i);
         r.sort(Regras.urgencia(a));
         return r;
     }

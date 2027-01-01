@@ -202,6 +202,7 @@ public class Leitor extends AccessibilityService {
 
     private void leia() {
         long comeco = SystemClock.uptimeMillis();
+        String mesaAntes = mesa;
         synchronized (this) { fundo.removeCallbacks(le); marcada = 0; }
         Regras.Tela t = new Regras.Tela();
         String bruto = null;
@@ -213,15 +214,14 @@ public class Leitor extends AccessibilityService {
                 if (l.isEmpty()) continue;
                 Regras.Qual q = Regras.qual(l);
                 if (q == Regras.Qual.ABERTAS && qual != q) { abertas.clear(); abertasDesde = Memoria.agora(); }
-                if (telaEm > comeco) break; // abriu outra tela durante a leitura: esta já passou
                 boolean outra = qual != q;
-                qual = q;
+                if (telaEm <= comeco) qual = q; // se abriu outra durante a leitura, esta já passou, mas o que foi lido vale
                 if (outra) Diario.poe(this, "tela " + q + ", " + (comeco - telaEm) + " ms depois de abrir");
                 if (q == Regras.Qual.SENHA) { if (!pedindo) limpa(); pedindo = true; break; } // o pedido começa aqui
                 bruto = texto(l);
                 Memoria.lidoEm = Memoria.agora();
                 List<String> ms = Regras.mesas(l);
-                if (q == Regras.Qual.ENVIADO) { if (outra) enviou(mesa, comeco, "texto da tela"); }
+                if (q == Regras.Qual.ENVIADO) { if (outra) enviou(mesaAntes, comeco, "texto da tela"); }
                 else if (q == Regras.Qual.NUMERO) { limpa(); pedindo = false; poeMesa(ms.isEmpty() ? "" : ms.get(0), comeco); } // começa um pedido novo
                 else if (q == Regras.Qual.ITENS) {
                     List<String> i = Regras.itensDoPedido(l, Memoria.agora());

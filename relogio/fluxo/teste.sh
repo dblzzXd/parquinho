@@ -116,7 +116,14 @@ if grep -q ">10.*Picanha" salao.txt; then echo "ERRO item do pedido abandonado f
 python3 $B cheio "$(adb shell date +%s | tr -d '\r')"; for i in $(seq 1 12); do if guardado | grep -q "Paella"; then break; fi; sleep 4; done; guardado | grep -q "Paella"; sleep 22
 abre() { set -- $(quadro "Relogio na tela"); adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)); sleep 2; }
 abre; foto 16-lista-cheia; set -- $(quadro "Analista dos pratos"); adb shell input swipe $((($1+$3)/2)) $(($4-150)) $((($1+$3)/2)) $(($2+350)) 400; sleep 2; foto 16b-rolada
-abre; abre; foto 16c-abriu-de-novo; visivel "Analista dos pratos"; abre
+abre; abre; foto 16c-abriu-de-novo; visivel "Analista dos pratos"
+# tirar da lista vale só para aquele prato daquela mesa
+N0=$(guardado | grep -c "&#9;9</string>" || true); set -- $(quadro "Analista dos pratos"); adb shell input tap $((($1+$3)/2)) $(($2+($4-$2)*35/100)); sleep 2; foto 17-tirar
+adb shell input tap $(($3-160)) $(($2+($4-$2)*35/100)); sleep 2; foto 17b-tirou; guardado | grep "&#9;9</string>" || true
+[ "$(guardado | grep -c '&#9;9</string>')" = $((N0+1)) ]; echo "OK tirar da lista vale só para aquele prato"; abre
+# atualizar com a leitura ligada não pode desligar a leitura
+adb install -r relogio-teste.apk; sleep 8; adb logcat -c; adb shell am start -W -S -n app.amado.falso/.Tela; sleep 5
+adb logcat -d -s RELOGIO | grep -q " ms"; echo "OK a leitura continua depois de atualizar"
 
 # o app reinicia e a internet cai: o pedido espera e vai depois
 adb shell kill $(adb shell pidof $P | tr -d '\r'); sleep 3; adb shell am start -W -n $P/.MainActivity; sleep 8
@@ -145,4 +152,5 @@ corre "sem avisar os toques" 40,42,43 700 "--ez surdo true"; corre "sem avisar o
 corre "lerdo" 41,44,47 300 "--ez lerdo true"; corre "lerdo sem avisar os toques" 1,2,3 700 "--ez lerdo true --ez surdo true"
 corre "mesma janela" 18,19,20 300 "--ez uma true"; corre "mesma janela" 24,26,30 130 "--ez uma true"
 grep -E ">(\?|)&#9;" salao.txt || true
+adb shell cat /data/data/$P/files/diario.txt | tail -60 | sed "s/^/DIARIO /"
 [ $ruim = 0 ]; echo "OK lê quem lança rápido"

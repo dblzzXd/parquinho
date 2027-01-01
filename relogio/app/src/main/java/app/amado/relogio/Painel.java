@@ -165,7 +165,7 @@ final class Painel {
         else { wm.addView(caixa, lugar); aberto = true; }
     }
 
-    /** Mesa, prato e tempo. Tocar na linha mostra o botão para o app parar de contar aquele prato; ele lembra pelo nome. */
+    /** Mesa, prato e tempo. Tocar na linha mostra o botão que tira só este prato desta mesa. */
     private View linha(Regras.Item i, LocalDateTime a) {
         long m = i.minutos(a);
         int lim = Regras.limite(i), q = Regras.cor(m, lim), fundo = Ajustes.FUNDO[q], letra = Ajustes.LETRA[q];
@@ -195,8 +195,8 @@ final class Painel {
         l.addView(meio, new LinearLayout.LayoutParams(0, -2, 1));
 
         if (tocado.equals(i.chave())) {
-            TextView b = botao("Não contar", v -> { tocado = ""; Ajustes.trocaTipo(c, i.nome); redesenha(); });
-            b.setContentDescription(i.nome + ": não contar");
+            boolean principal = Regras.prato(i.nome); // o que a pessoa mandou contar, mas não é prato principal, volta a não contar
+            TextView b = botao(principal ? "Tirar da lista" : "Não contar", v -> { tocado = ""; if (principal) Memoria.tira(c, i); else Ajustes.trocaTipo(c, i.nome); redesenha(); });
             l.addView(b, margem(dp(14)));
         } else {
             Numero t = new Numero(c, letra, dp(36));
