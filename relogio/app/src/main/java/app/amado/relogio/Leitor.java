@@ -24,7 +24,7 @@ import java.util.List;
  * Ler ocupa um pouco o aplicativo lido: o intervalo cresce se ele estiver lento e a leitura para sozinha se ele travar.
  */
 public class Leitor extends AccessibilityService {
-    private static final int ESPERA = 120, INTERVALO = 200, CONFERE = 4000, RESPOSTA = 12000, TETO = 1500, LENTO = 1500, PAUSA = 30000;
+    private static final int ESPERA = 120, SENHA_ESPERA = 700, INTERVALO = 200, CONFERE = 4000, RESPOSTA = 12000, TETO = 1500, LENTO = 1500, PAUSA = 30000;
     /**
      * Quando olhar uma tela nova, em milésimos desde que ela abriu. Uma vez só não basta: enquanto a tela desliza, o Android ainda mostra a anterior,
      * e depois que ela para não vem mais aviso nenhum. Em 31/12/2026 a leitura única, aos 50 ms, perdeu todos os lançamentos no restaurante.
@@ -192,7 +192,9 @@ public class Leitor extends AccessibilityService {
                 break;
             default:
         }
-        marca(ja + ESPERA, ja - telaEm < OLHADAS[OLHADAS.length - 1]);
+        if (qual == Regras.Qual.SENHA) { marca(ja + SENHA_ESPERA, false); return; } // a senha não interessa: só confere, de vez em quando, se já saiu dela
+        boolean numero = qual == Regras.Qual.NUMERO; // o número da mesa é o mais importante, e some depressa: aqui quase não espera nem descansa
+        marca(ja + (numero ? 30 : ESPERA), numero || ja - telaEm < OLHADAS[OLHADAS.length - 1]);
     }
 
     private static final Object MUDOU = new Object();
@@ -465,7 +467,7 @@ public class Leitor extends AccessibilityService {
         proxima = SystemClock.uptimeMillis() + Math.max(INTERVALO, Math.min(3000, gasto * 3));
         proximaTela = SystemClock.uptimeMillis() + Math.max(80, gasto);
         if (depressa) { depressa = false; marca(SystemClock.uptimeMillis() + 60, true); }
-        for (int o : OLHADAS) if (telaEm + o > comeco) { marca(telaEm + o, true); break; } // olha de novo, mesmo sem aviso
+        if (qual != Regras.Qual.SENHA || telaEm > comeco) for (int o : OLHADAS) if (telaEm + o > comeco) { marca(telaEm + o, true); break; } // olha de novo, mesmo sem aviso
         android.util.Log.i("RELOGIO", qual + " " + gasto + " ms"); // só o tipo da tela e a demora, nunca o conteúdo
         lentas = gasto > LENTO ? lentas + 1 : 0;
         if (lentas >= 3) { pausaAte = SystemClock.uptimeMillis() + PAUSA; lentas = 0; } // o aplicativo está travando: deixa ele respirar
