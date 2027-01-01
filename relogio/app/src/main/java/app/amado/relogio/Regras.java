@@ -258,6 +258,9 @@ final class Regras {
         return Qual.OUTRA;
     }
 
+    /** A tela inicial do iMenu: Pedido, Conta e Mapa de mesas. */
+    static boolean comeco(List<Pedaco> l) { int n = 0; for (Pedaco p : l) { String c = simples(p.texto); if (c.equals("pedido") || c.equals("conta") || c.equals("mapa de mesas")) n++; } return n >= 2; }
+
     private static final Pattern ERRO = Pattern.compile("\\b(erro|falh\\w*|nao|sem sucesso|sem conexao|recusad\\w*|negad\\w*|expirou|timeout)\\b");
     /** O recado do envio diz que o pedido não foi. */
     static boolean deuErro(String s) { return ERRO.matcher(simples(s)).find(); }
