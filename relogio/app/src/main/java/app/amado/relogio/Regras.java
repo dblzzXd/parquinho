@@ -247,7 +247,7 @@ final class Regras {
         if (teclas >= 9) return Qual.SENHA;
         if (enviar && (itens || quantidades(l) > 0)) return Qual.ITENS;
         if (mesas) return Qual.ABERTAS;
-        if (sucesso && !erro && t.size() <= 3) return Qual.ENVIADO; // um recado pequeno, só com "Sucesso" e OK
+        if (t.size() <= 3 && (erro || sucesso)) return erro ? Qual.FALHOU : Qual.ENVIADO; // um recado pequeno, só com "Sucesso" e OK
         if (t.contains("produtos")) return Qual.PRODUTOS;
         return Qual.OUTRA;
     }

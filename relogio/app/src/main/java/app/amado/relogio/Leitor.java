@@ -153,7 +153,7 @@ public class Leitor extends AccessibilityService {
                 if (senha) return;
                 break;
             case AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED:
-                if (tem(e, "sucesso") && !erro(e) && (tem(e, "envio de pedido") || e.getText().size() <= 3)) { String m = mesa; passo("Sucesso pelo aviso"); qual = Regras.Qual.ENVIADO; fundo.post(() -> enviou(m)); return; } // a mesa deste instante: quem é rápido já vai começar outra
+                if (tem(e, "sucesso") && !erro(e) && (tem(e, "envio de pedido") || e.getText().size() <= 3)) { String m = mesa; boolean certo = tem(e, "envio de pedido"); passo("Sucesso pelo aviso"); qual = Regras.Qual.ENVIADO; fundo.post(() -> enviou(m, certo)); return; } // a mesa deste instante: quem é rápido já vai começar outra
                 espera = TELA_NOVA;
                 telaNova = true;
                 break;
@@ -321,7 +321,9 @@ public class Leitor extends AccessibilityService {
     }
 
     /** O pedido foi aceito: a hora de agora vale para todos os itens. */
-    private void enviou(String m) {
+    private void enviou(String m, boolean certo) {
+        // recado de "Sucesso" sem o título do envio: só vale logo depois da tela Itens; pode ser da conta, com um pedido abandonado na memória
+        if (!certo && envio == null && !(passouItens && (saiuItens == 0 || SystemClock.uptimeMillis() - saiuItens < 15000))) return;
         if (envio != null) { fecha(true); return; }
         if (provavel) { provavel = false; return; } // é a resposta atrasada de um pedido que já está na lista
         long a = SystemClock.uptimeMillis();
@@ -371,12 +373,13 @@ public class Leitor extends AccessibilityService {
                 List<String> ms = Regras.mesas(l);
                 if (!mesa.isEmpty() || ms.size() != 1 || !pedindo) { /* já se sabe a mesa, ou esta tela não diz */ }
                 else if (q == Regras.Qual.PRODUTOS || q == Regras.Qual.ITENS || q == Regras.Qual.OUTRA) { mesa = ms.get(0); viuMesa = comeco; passo("mesa pelo título da tela"); }
-                if (q == Regras.Qual.ENVIADO) { if (outra || envio != null) enviou(mesa); }
+                if (q == Regras.Qual.ENVIADO) { if (outra || envio != null) { boolean certo = false; for (Regras.Pedaco p : l) certo |= Regras.simples(p.texto).startsWith("envio de pedido"); enviou(mesa, certo); } }
                 else if (q == Regras.Qual.FALHOU) { if (envio != null) naoFoi(); }
                 else if (q == Regras.Qual.NUMERO) { limpa(); pedindo = false; if (viuMesa < comeco) mesa = ms.isEmpty() ? "" : ms.get(0); } // começa um pedido novo
                 else if (q == Regras.Qual.ITENS) { provavel = false; itens(l, conta[1]); }
                 else if (q == Regras.Qual.PRODUTOS) passouItens = false;
                 else if (q == Regras.Qual.ABERTAS) {
+                    passouItens = false;
                     abertas.addAll(ms);
                     List<String> todas = new ArrayList<>(abertas);
                     int total = Math.max(conta[1], todas.size());
