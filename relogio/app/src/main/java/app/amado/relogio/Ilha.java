@@ -7,7 +7,6 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Outline;
 import android.graphics.Paint;
-import android.util.DisplayMetrics;
 import android.view.Choreographer;
 import android.view.MotionEvent;
 import android.view.View;
@@ -20,8 +19,9 @@ import java.util.List;
 
 /**
  * A peça preta e redonda que flutua: vira relógio, aviso ou lista esticando de uma forma para a outra.
- * x, y, w e h são o lugar dela na tela. A janela do Android não estica a cada quadro, que engasga: durante o movimento ela fica do tamanho que cobre tudo,
- * só o desenho se mexe, e no fim ela encolhe até a forma, para não tampar os toques do aplicativo de pedidos.
+ * x, y, w e h são o lugar dela na tela. Só o desenho se mexe; a janela do Android não. Quando o canto de cima de uma janela muda, o Android move a janela
+ * antes de o desenho novo chegar, e a peça pula para o lado por um instante. Por isso o aviso e a lista são janelas que já nascem no tamanho final,
+ * por cima do relógio, e no fim só a borda de baixo pode encolher.
  */
 @SuppressLint("ViewConstructor")
 final class Ilha extends ViewGroup implements Choreographer.FrameCallback {
@@ -32,16 +32,19 @@ final class Ilha extends ViewGroup implements Choreographer.FrameCallback {
     }
     private final WindowManager wm;
     final WindowManager.LayoutParams lugar;
-    private final Mola x = lado(), y = lado(), w = lado(), h = lado(), raio = lado();
+    private final Mola x = reta(), y = reta(), w = reta(), h = lado(), raio = lado();
     private final Mola[] cor = {tom(), tom(), tom()};
     private final List<Camada> camadas = new ArrayList<>();
     private final Paint fio = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final float ponto;
-    private boolean rodando, presa, some;
+    private boolean rodando, presa, some, acabando, pintou;
+    private int esperas;
     private long antes;
     private Runnable fim;
 
     private static Mola lado() { return new Mola(0, Mola.FORMA, Mola.FORMA_FREIO, .5f); }
+    /** Para os lados não passa do ponto: a janela acaba ali. */
+    private static Mola reta() { return new Mola(0, Mola.FORMA, 1, .5f); }
     private static Mola tom() { return new Mola(0, Mola.COR, Mola.COR_FREIO, .6f); }
 
     Ilha(Context c, WindowManager wm, WindowManager.LayoutParams lugar) {
@@ -87,14 +90,14 @@ final class Ilha extends ViewGroup implements Choreographer.FrameCallback {
     /** Estica até a forma nova. Chamar de novo com a mesma forma não faz nada. */
     void vai(int nx, int ny, int nw, int nh, float r, int c) {
         if (x.alvo == nx && y.alvo == ny && w.alvo == nw && h.alvo == nh && raio.alvo == r && Color.rgb((int) cor[0].alvo, (int) cor[1].alvo, (int) cor[2].alvo) == c) return;
-        if (!presa || !ValueAnimator.areAnimatorsEnabled()) { fica(nx, ny, nw, nh, r, c); acaba(); return; }
+        if (!ValueAnimator.areAnimatorsEnabled()) { fica(nx, ny, nw, nh, r, c); acaba(); return; }
         x.alvo = nx; y.alvo = ny; w.alvo = nw; h.alvo = nh; raio.alvo = r;
         cor[0].alvo = Color.red(c); cor[1].alvo = Color.green(c); cor[2].alvo = Color.blue(c);
         janela(true);
         anima();
     }
     /** A pessoa está arrastando: segue o dedo. */
-    void segue(int nx, int ny) { x.ja(nx); y.ja(ny); janela(rodando); desenha(); }
+    void segue(int nx, int ny) { x.ja(nx); y.ja(ny); w.ja(w.alvo); h.ja(h.alvo); janela(false); desenha(); }
 
     int destinoX() { return Math.round(x.alvo); }
     int destinoY() { return Math.round(y.alvo); }
@@ -103,8 +106,27 @@ final class Ilha extends ViewGroup implements Choreographer.FrameCallback {
     int corDestino() { return Color.rgb((int) cor[0].alvo, (int) cor[1].alvo, (int) cor[2].alvo); }
     float raioDestino() { return raio.alvo; }
 
-    void prende() { some = false; setAlpha(1); if (!presa) { presa = true; wm.addView(this, lugar); } }
+    /** Começa exatamente por cima de outra, com a mesma forma e cor. */
+    void nasce(Ilha o) {
+        x.ja(o.x.v); y.ja(o.y.v); w.ja(o.w.v); h.ja(o.h.v); raio.ja(Math.min(o.raio.v, o.h.v / 2));
+        for (int i = 0; i < 3; i++) cor[i].ja(o.cor[i].v);
+    }
+
+    void prende() { some = false; fim = null; setAlpha(1); if (!presa) { presa = true; pintou = false; esperas = 0; wm.addView(this, lugar); } }
+    /** Abre já no tamanho de chegada, desenhada na forma de partida, e cresce depois do primeiro desenho. */
+    void prende(int nx, int ny, int nw, int nh, float r, int c) {
+        boolean nova = !presa;
+        if (nova && ValueAnimator.areAnimatorsEnabled()) {
+            x.alvo = nx; y.alvo = ny; w.alvo = nw; h.alvo = nh; raio.alvo = r;
+            cor[0].alvo = Color.red(c); cor[1].alvo = Color.green(c); cor[2].alvo = Color.blue(c);
+            janela(true);
+            prende();
+            desenha();
+            anima();
+        } else { prende(); vai(nx, ny, nw, nh, r, c); }
+    }
     boolean presa() { return presa; }
+    boolean saindo() { return some; }
     void larga() { fim = null; some = false; if (presa) { presa = false; wm.removeView(this); } para(); }
     /** Encolhe até o lugar de outra peça e sai da tela. */
     void volta(Ilha o) {
@@ -113,19 +135,17 @@ final class Ilha extends ViewGroup implements Choreographer.FrameCallback {
         some = true;
         fim = this::larga;
         mostra(null);
-        int antes = destinoW();
-        vai(o.destinoX(), o.destinoY(), o.destinoW(), o.destinoH(), o.raioDestino(), o.corDestino());
-        if (antes == o.destinoW() && !rodando) larga();
+        x.alvo = o.x.alvo; y.alvo = o.y.alvo; w.alvo = o.w.alvo; h.alvo = o.h.alvo; raio.alvo = o.raio.alvo; // a janela fica como está
+        for (int i = 0; i < 3; i++) cor[i].alvo = o.cor[i].alvo;
+        anima();
     }
 
     private void janela(boolean movendo) {
-        DisplayMetrics d = getResources().getDisplayMetrics();
         int l = (int) x.alvo, t = (int) y.alvo, r = l + (int) w.alvo, b = t + (int) h.alvo;
-        if (movendo) { // cobre de onde está até onde vai, com uma folga para a mola passar do ponto
-            int f = Math.round(14 * ponto);
-            l = Math.max(Math.min(0, l), Math.min(l, (int) x.v) - f); t = Math.max(Math.min(0, t), Math.min(t, (int) y.v) - f);
-            r = Math.min(Math.max(d.widthPixels, r), Math.max(r, (int) (x.v + w.v)) + f); b = Math.min(Math.max(d.heightPixels, b), Math.max(b, (int) (y.v + h.v)) + f);
-        }
+        if (movendo) { // cobre de onde está até onde vai; embaixo, uma folga para a mola passar do ponto
+            l = Math.min(l, (int) x.v); t = Math.min(t, (int) y.v);
+            r = Math.max(r, (int) Math.ceil(x.v + w.v)); b = Math.max(b, (int) Math.ceil(y.v + h.v)) + Math.round(14 * ponto);
+        } else if (presa && acabando && (lugar.x < l || lugar.y < t)) { l = lugar.x; t = lugar.y; } // mudar o canto de cima faria a peça pular
         if (lugar.x == l && lugar.y == t && lugar.width == r - l && lugar.height == b - t) return;
         lugar.x = l; lugar.y = t; lugar.width = Math.max(1, r - l); lugar.height = Math.max(1, b - t);
         if (presa) wm.updateViewLayout(this, lugar);
@@ -139,6 +159,7 @@ final class Ilha extends ViewGroup implements Choreographer.FrameCallback {
 
     @Override public void doFrame(long t) {
         if (!rodando) return;
+        if (!pintou && presa && ++esperas < 20) { antes = 0; Choreographer.getInstance().postFrameCallback(this); return; } // a janela ainda não apareceu: não gasta o movimento
         float s = antes == 0 ? .016f : (t - antes) / 1e9f;
         antes = t;
         boolean vivo = x.anda(s) | y.anda(s) | w.anda(s) | h.anda(s) | raio.anda(s) | cor[0].anda(s) | cor[1].anda(s) | cor[2].anda(s);
@@ -146,7 +167,7 @@ final class Ilha extends ViewGroup implements Choreographer.FrameCallback {
         if (some) setAlpha(Math.max(0, Math.min(1, (w.v - w.alvo) / (40 * ponto)))); // no fim, revela o relógio que está embaixo
         desenha();
         if (vivo) Choreographer.getInstance().postFrameCallback(this);
-        else { rodando = false; janela(false); desenha(); acaba(); }
+        else { rodando = false; if (!some) { acabando = true; janela(false); acabando = false; desenha(); } acaba(); }
     }
     private void acaba() { Runnable f = fim; fim = null; if (f != null) f.run(); }
 
@@ -175,6 +196,7 @@ final class Ilha extends ViewGroup implements Choreographer.FrameCallback {
 
     private int parte(int i) { return Math.max(0, Math.min(255, Math.round(cor[i].v))); }
     @Override protected void onDraw(Canvas c) {
+        pintou = true;
         int r = parte(0), g = parte(1), b = parte(2);
         c.drawColor(Color.rgb(r, g, b));
         // um fio cinza, só no preto: o aplicativo de baixo também pode ser escuro

@@ -44,7 +44,7 @@ final class Painel {
         wm = c.getSystemService(WindowManager.class);
         caixa = new LinearLayout(c);
         caixa.setOrientation(LinearLayout.VERTICAL);
-        caixa.setPadding(dp(22), dp(20), dp(22), dp(22));
+        caixa.setPadding(dp(22), dp(24), dp(22), dp(24));
         caixa.setLayoutParams(new ViewGroup.LayoutParams(largura(), -2));
 
         LinearLayout topo = new LinearLayout(c);
@@ -55,22 +55,27 @@ final class Painel {
         hora = new Numero(c, Color.WHITE, dp(34));
         resumo = texto(17, CINZA, false);
         resumo.setLineSpacing(dp(3), 1);
-        nomes.setPadding(dp(12), 0, 0, 0);
+        nomes.setPadding(dp(12), dp(6), 0, dp(6));
         nomes.addView(hora, new LinearLayout.LayoutParams(-2, -2));
         nomes.addView(titulo);
         nomes.addView(resumo, abaixo(dp(12)));
         topo.addView(nomes, new LinearLayout.LayoutParams(0, -2, 1));
         TextView x = botao("✕", v -> fechaPessoa());
         x.setContentDescription("Fechar");
-        topo.addView(x, margem(dp(8)));
+        LinearLayout.LayoutParams lx = margem(dp(8));
+        lx.gravity = Gravity.TOP;
+        topo.addView(x, lx);
         caixa.addView(topo);
 
         lista = new LinearLayout(c);
         lista.setOrientation(LinearLayout.VERTICAL);
         rolo = new ScrollView(c) {
-            @Override protected void onMeasure(int w, int h) { super.onMeasure(w, MeasureSpec.makeMeasureSpec((int) (getResources().getDisplayMetrics().heightPixels * .5f), MeasureSpec.AT_MOST)); }
+            @Override protected void onMeasure(int w, int h) { super.onMeasure(w, MeasureSpec.makeMeasureSpec((int) (getResources().getDisplayMetrics().heightPixels * .6f), MeasureSpec.AT_MOST)); }
         };
         rolo.addView(lista);
+        rolo.setVerticalFadingEdgeEnabled(true); // a lista some aos poucos embaixo, em vez de terminar num corte
+        rolo.setFadingEdgeLength(dp(44));
+        rolo.setVerticalScrollBarEnabled(false);
         caixa.addView(rolo);
 
         lugar = new WindowManager.LayoutParams(1, 1, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -270,16 +275,13 @@ final class Painel {
             y = Math.min(r.destinoY(), d.heightPixels - t[1] - dp(12));
         }
         y = Math.max(0, y);
-        if (!aberto) {
-            aberto = true;
-            if (!ilha.presa()) {
-                if (doSalao && r != null) ilha.fica(r.destinoX(), r.destinoY(), r.destinoW(), r.destinoH(), r.raioDestino(), r.corDestino());
-                else ilha.fica(x, y + dp(70), t[0], t[1], dp(44), Color.BLACK);
-            }
-            ilha.prende();
+        aberto = true;
+        if (!ilha.presa()) {
+            if (doSalao && r != null) ilha.nasce(Servico.agora.origem());
+            else ilha.fica(x, y + dp(70), t[0], t[1], dp(44), Color.BLACK);
         }
+        ilha.prende(x, y, t[0], t[1], dp(44), Color.BLACK);
         ilha.mostra(caixa);
-        ilha.vai(x, y, t[0], t[1], dp(44), Color.BLACK);
     }
 
     private void desliza(Map<String, Integer> antes) {
