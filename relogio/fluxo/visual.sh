@@ -1,5 +1,5 @@
 # só para ver o visual: prints e gravação com as animações ligadas
-sed '/^# lançar um pedido, como no vídeo/,$d' relogio/fluxo/teste.sh > /tmp/comeco.sh; . /tmp/comeco.sh
+sed '/^# SO: modo rápido/,$d' relogio/fluxo/teste.sh > /tmp/comeco.sh; . /tmp/comeco.sh
 B=relogio/fluxo/banco.py
 for k in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $k 1; done
 adb shell am start -W -S -n $P/.MainActivity; adb shell am start -W -n app.amado.falso/.Tela; sleep 4; foto v1-relogio
