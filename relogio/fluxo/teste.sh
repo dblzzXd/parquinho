@@ -2,7 +2,7 @@ set -e
 P=app.amado.relogio
 visivel() { adb shell dumpsys window windows | grep -q "$1"; }
 foto() { adb exec-out screencap -p > "$1.png"; }
-quadro() { adb shell dumpsys window windows | grep -A40 "$1" | grep -oE 'frame=\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | head -1 | grep -oE '[0-9]+' | tr '\n' ' '; }
+quadro() { adb shell dumpsys window windows | grep -A40 "$1" | grep -oE '[fF]rame=\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | head -1 | grep -oE '[0-9]+' | tr '\n' ' '; }
 peca() { if visivel "Aviso do prato"; then echo "Aviso do prato"; else echo "Relogio na tela"; fi; }
 largura() { set -- $(quadro "$(peca)"); echo $(($3-$1)); }
 altura() { set -- $(quadro "$(peca)"); echo $(($4-$2)); }
@@ -121,11 +121,11 @@ abre() { set -- $(quadro "Relogio na tela"); adb shell input tap $((($1+$3)/2)) 
 abre; foto 16-lista-cheia; set -- $(quadro "Analista dos pratos"); adb shell input swipe $((($1+$3)/2)) $(($4-150)) $((($1+$3)/2)) $(($2+350)) 400; sleep 2; foto 16b-rolada
 abre; abre; foto 16c-abriu-de-novo; visivel "Analista dos pratos"
 # tirar da lista vale só para aquele prato daquela mesa
-tirados() { guardado | grep -c "&#9;9</string>" || true; }
+tirados() { guardado | grep -c "&#9;9&#9;" || true; }
 N0=$(tirados); for f in 35 45 55 65; do
   set -- $(quadro "Analista dos pratos"); Y=$(($2+($4-$2)*f/100)); adb shell input tap $((($1+$3)/2)) $Y; sleep 2; foto 17-tirar-$f
   adb shell input tap $(($3-160)) $Y; sleep 2; foto 17b-tirou-$f; if [ "$(tirados)" -gt $N0 ]; then break; fi
-done; guardado | grep "&#9;9</string>"; [ "$(tirados)" = $((N0+1)) ]; echo "OK tirar da lista vale só para aquele prato"; abre
+done; guardado | grep "&#9;9&#9;"; [ "$(tirados)" = $((N0+1)) ]; echo "OK tirar da lista vale só para aquele prato"; abre
 # separar por praça: só neste tablet, e só se a pessoa quiser
 adb shell settings put system user_rotation 1; sleep 2; adb shell am start -W -n $P/.MainActivity; sleep 1; for i in 1 2; do adb shell input swipe 800 900 800 2100 300; sleep 1; done
 clica 'content-desc="Praça 2"'; sleep 1; clica 'content-desc="Praça 2"'; sleep 1; clica 'content-desc="Praça 1"'; sleep 1; foto 18-praca-ajustes
@@ -158,9 +158,10 @@ if adb logcat -d | grep -A3 "FATAL EXCEPTION" | grep -q $P; then echo "o app cai
 fi
 ruim=0
 conta() { guardado > salao.txt; t=0; q=0; for m in $(echo "$1" | tr , ' '); do for p in "Moqueca de polvo p/2" "File ao funghi p/3" "Lasanha de camarao"; do t=$((t+1)); if grep -q ">$m&#9;$p" salao.txt; then q=$((q+1)); fi; done; done; }
-corre() { # nome, mesas, intervalo, jeito do aplicativo
+corre() { # nome, mesas, intervalo, jeito do aplicativo, em quantos segundos fechar o relógio à força
   if [ -n "$SO" ] && ! echo "$1" | grep -qE "$SO"; then return 0; fi
   adb shell am force-stop app.amado.falso; sleep 1; adb logcat -c; adb shell am start -W -S -n app.amado.falso/.Tela --es mesas "$2" --ei passo $3 $4 > /dev/null
+  for s in $5; do sleep $s; adb shell kill $(adb shell pidof $P | tr -d '\r') || true; done
   for i in $(seq 1 240); do if adb logcat -d -s FALSO | grep -q "acabou="; then break; fi; sleep 1; done; adb logcat -d -s FALSO | grep -q "acabou=" || echo "AVISO o teste acabou antes dos toques"; sleep 3; for i in $(seq 1 7); do conta "$2"; if [ $q = $t ]; then break; fi; sleep 3; done; adb logcat -d -b crash -t 60 | grep -A18 "FATAL" | sed 's/^/CAIU /' || true; adb logcat -d | grep -E "RELOGIO.*ERRO|ANR in $P|Killing .*$P|Process $P .*died" | cut -c1-220 | sed 's/^/CAIU /' || true; adb logcat -b crash -c; # sem ver o "Sucesso", o pedido entra em 12 s
   adb logcat -d -s FALSO | grep travou || true
   echo "RAPIDO $1, $3 ms: $q de $t pratos na mesa certa"; echo "RAPIDO telas: $(adb logcat -d -s RELOGIO | grep -oE '[A-Z]+ [0-9]+ ms' | cut -d' ' -f1 | sort | uniq -c | tr -s ' ' | tr '\n' ';')"
@@ -172,6 +173,16 @@ corre "telas que deslizam" 31,32,33 700; corre "telas que deslizam" 27,28,29 300
 corre "sem avisar os toques" 40,42,43 700 "--ez surdo true"; corre "sem avisar os toques" 15,16,17 400 "--ez surdo true"
 corre "lerdo" 41,44,47 300 "--ez lerdo true"; corre "lerdo sem avisar os toques" 1,2,3 700 "--ez lerdo true --ez surdo true"
 corre "mesma janela" 18,19,20 300 "--ez uma true"; corre "mesma janela" 24,26,30 130 "--ez uma true"
+# o Android fecha o relógio no meio do pedido, duas vezes: ele continua de onde parou
+r0=$ruim; q=9; t=9; corre "fechado no meio" 11,12,14 700 "" "9 20"; ruim=$r0
+# se fechou bem na hora de digitar a mesa, os pratos ficam como "Mesa ?", mas não somem
+if [ $q -lt $t ] && [ $((q + $(grep -cE ">&#9;(Moqueca de polvo|File ao funghi|Lasanha de camarao)" salao.txt || true))) -lt $t ]; then echo "ERRO fechado no meio: prato sumiu"; ruim=1; fi
+# o servidor do iMenu está 17 min na frente: a Detalhada não pode duplicar o prato nem mudar a hora
+corre "servidor adiantado" 4 700 "--ei adianta 17"
+if [ -z "$SO" ] || echo "servidor adiantado" | grep -qE "$SO"; then
+  sleep 4; guardado > salao.txt; grep "adianto" salao.txt || true; grep -oE ">4&#9;[^<]*" salao.txt || true
+  [ "$(grep -cE ">4&#9;(Moqueca de polvo|File ao funghi|Lasanha de camarao)" salao.txt)" = 3 ] && grep -qE 'name="adianto" value="1[678]"' salao.txt && echo "OK desconta o relógio adiantado do servidor" || { echo "ERRO servidor adiantado"; ruim=1; }
+fi
 # os títulos das telas não aparecem para o app, ou vêm diferentes
 corre "sem títulos" 51,52,53 300 "--ez semTitulo true"; corre "sem títulos e sem os toques" 54,55,56 700 "--ez semTitulo true --ez surdo true"
 corre "lerdo e sem títulos" 65,66,67 300 "--ez semTitulo true --ez lerdo true"

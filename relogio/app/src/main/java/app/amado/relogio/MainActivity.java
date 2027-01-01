@@ -234,7 +234,7 @@ public class MainActivity extends Activity {
 
     private void mostraLido() {
         Memoria.pratos(this); // traz os últimos lançamentos guardados
-        String tudo = "Versão " + BuildConfig.VERSION_NAME + "\n\nÚltimos lançamentos:\n" + (Memoria.ultimos.isEmpty() ? "nenhum ainda" : String.join("\n", Memoria.ultimos)) + "\n\nOutros tablets:\n" + Rede.estado(this) + " " + Rede.contas(this) + "\n\nA última leitura levou " + Memoria.gasto + " milésimos de segundo.\n\nÚltima tela lida:\n" + (Memoria.lido.isEmpty() ? "nenhuma ainda" : Memoria.lidoResumo + "\n\n" + Memoria.lido);
+        String tudo = "Versão " + BuildConfig.VERSION_NAME + "\n\nÚltimos lançamentos:\n" + (Memoria.ultimos.isEmpty() ? "nenhum ainda" : String.join("\n", Memoria.ultimos)) + "\n\nOutros tablets:\n" + Rede.estado(this) + " " + Rede.contas(this) + "\n\nRelógio do iMenu: " + Memoria.adianto(this) + " min na frente deste tablet.\n\nA última leitura levou " + Memoria.gasto + " milésimos de segundo.\n\nÚltima tela lida:\n" + (Memoria.lido.isEmpty() ? "nenhuma ainda" : Memoria.lidoResumo + "\n\n" + Memoria.lido);
         String t = tudo;
         new AlertDialog.Builder(this).setTitle("O que foi lido").setMessage(t).setPositiveButton("Fechar", null)
                 .setNeutralButton("Mandar o diário", (d, i) -> { // a pessoa escolhe para quem; nada sai sozinho

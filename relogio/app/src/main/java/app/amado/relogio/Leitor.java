@@ -83,6 +83,7 @@ public class Leitor extends AccessibilityService {
         linhaToque.start();
         synchronized (this) { fundo = new Diario.Linha(linha.getLooper(), this); toque = new Diario.Linha(linhaToque.getLooper(), this); marcada = 0; }
         Diario.poe(this, "leitura ligada, versão " + BuildConfig.VERSION_NAME);
+        retoma();
         agora = this;
         escolhe();
     }
@@ -119,6 +120,7 @@ public class Leitor extends AccessibilityService {
         if (!m.equals(mesa)) passo(m.isEmpty() ? "sem mesa" : "mesa " + m);
         mesa = m;
         mesaEm = quando;
+        lembra();
         return true;
     }
 
@@ -160,7 +162,7 @@ public class Leitor extends AccessibilityService {
                 }
                 if (qual == Regras.Qual.PRODUTOS && produto != null && Regras.prato(produto)) preco = true; // na tela Produtos, nome de prato já basta
                 // linha com nome e preço: é um produto. Não espera a leitura da tela Produtos, nem o recado "Item adicionado!", que atrasa quando há outro na frente
-                if (qual != Regras.Qual.ABERTAS && qual != Regras.Qual.ITENS && preco && produto != null) { String p = Regras.legivel(produto); fundo.post(() -> tocados.add(p)); Diario.poe(this, "tocou em " + p); }
+                if (qual != Regras.Qual.ABERTAS && qual != Regras.Qual.ITENS && preco && produto != null) { String p = Regras.legivel(produto); fundo.post(() -> { tocados.add(p); lembra(); }); Diario.poe(this, "tocou em " + p); }
                 if (senha) return;
                 if (b.matches("[0-9]")) break;
                 telaEm = ja; // um toque quase sempre troca de tela, mesmo quando o aplicativo não avisa
@@ -210,15 +212,49 @@ public class Leitor extends AccessibilityService {
     }
 
 
+    /* ---------- o pedido em andamento fica guardado: se o Android fechar o app no meio, ele continua de onde parou ---------- */
+    private final Runnable lembrete = this::guardaPedido;
+    private void lembra() { fundo.removeCallbacks(lembrete); fundo.post(lembrete); }
+    private android.content.SharedPreferences pasta() { return getSharedPreferences("pedido", MODE_PRIVATE); }
+    private void guardaPedido() {
+        android.content.SharedPreferences.Editor e = pasta().edit().putLong("quando", System.currentTimeMillis()).putString("mesa", mesa).putBoolean("pedindo", pedindo).putBoolean("itens", passouItens)
+                .putString("pedido", String.join("\n", pedido)).putString("tocados", String.join("\n", tocados)).remove("envio");
+        if (envio != null) e.putString("envio", envio.mesa + "\n" + envio.hora + "\n" + String.join("\n", envio.itens));
+        e.apply();
+    }
+    private static List<String> linhas(String s) { List<String> l = new ArrayList<>(); for (String x : s.split("\n")) if (!x.isEmpty()) l.add(x); return l; }
+    private void retoma() {
+        android.content.SharedPreferences p = pasta();
+        long faz = System.currentTimeMillis() - p.getLong("quando", 0);
+        if (faz < 0 || faz > 600000) return;
+        mesa = p.getString("mesa", "");
+        pedindo = p.getBoolean("pedindo", false);
+        passouItens = p.getBoolean("itens", false);
+        if (passouItens) saiuItens = SystemClock.uptimeMillis();
+        pedido.clear();
+        tocados.clear();
+        pedido.addAll(linhas(p.getString("pedido", "")));
+        tocados.addAll(linhas(p.getString("tocados", "")));
+        String[] v = p.getString("envio", "").split("\n", 3);
+        if (v.length == 3) try {
+            Envio x = new Envio();
+            x.mesa = v[0]; x.hora = java.time.LocalDateTime.parse(v[1]); x.itens = linhas(v[2]); x.inteiro = true; x.em = SystemClock.uptimeMillis();
+            envio = x;
+            fundo.postDelayed(confere, RESPOSTA);
+        } catch (RuntimeException e) { /* guardado pela metade */ }
+        if (!mesa.isEmpty() || envio != null) passo("retomou: mesa " + (mesa.isEmpty() ? "?" : mesa) + ", " + (pedido.size() + tocados.size()) + " itens" + (envio == null ? "" : ", e um envio esperando"));
+        marca(SystemClock.uptimeMillis(), true); // o que há na tela agora?
+    }
+
     /** Começou outro pedido. Se o aviso chegou atrasado e a tela Itens dele já foi lida, ela fica. */
     private void limpa(long quando) { if (itensEm > quando) tocados.clear(); else limpa(); }
-    private void limpa() { pedido.clear(); tocados.clear(); inteiro = passouItens = false; saiuItens = 0; linhas = lidas = 0; if (envio != null) envio.outro = true; }
+    private void limpa() { pedido.clear(); tocados.clear(); inteiro = passouItens = false; saiuItens = 0; linhas = lidas = 0; if (envio != null) envio.outro = true; lembra(); }
 
     /** A tela em que está este botão, mesmo que ela já esteja deslizando para fora. Devolve quantas linhas tem a maior lista. */
     private static int telaDe(AccessibilityNodeInfo n, List<Regras.Pedaco> l) {
         if (n == null) return 0;
         AccessibilityWindowInfo w = n.getWindow();
-        AccessibilityNodeInfo r = w == null ? null : Build.VERSION.SDK_INT >= 33 ? w.getRoot(JUNTO) : w.getRoot();
+        AccessibilityNodeInfo r = w == null ? null : raiz(w);
         if (r == null) { r = n; for (int i = 0; i < 40; i++) { AccessibilityNodeInfo p = r.getParent(); if (p == null) break; r = p; } }
         int[] conta = {TETO, 0};
         junta(r, l, conta, 0);
@@ -243,6 +279,7 @@ public class Leitor extends AccessibilityService {
         // só é a lista inteira se o Android disser quantas linhas ela tem: lida enquanto ainda era montada, já faltou prato
         if (!i.isEmpty() && quantas > 0 && quantas <= q) { pedido.clear(); pedido.addAll(i); inteiro = true; }
         else { inteiro = false; for (String n : i) if (!pedido.contains(n)) pedido.add(n); }
+        lembra();
     }
 
     /** Tocaram em Enviar. Guarda o pedido já: o "Sucesso" só confirma. */
@@ -279,6 +316,7 @@ public class Leitor extends AccessibilityService {
         if (mesa.equals(m)) { poeMesa("", x.em); pedindo = false; }
         provavel = false;
         envio = x;
+        lembra();
         ultimoEnvio = x.em;
         fundo.removeCallbacks(confere);
         fundo.postDelayed(confere, RESPOSTA);
@@ -304,6 +342,7 @@ public class Leitor extends AccessibilityService {
         enviouEm = SystemClock.uptimeMillis();
         passo(visto ? "pedido confirmado" : "pedido dado como enviado, sem ver o Sucesso");
         registra(x.mesa, x.itens, x.hora, visto, x.inteiro);
+        lembra();
         Diario.guarda(this);
     }
 
@@ -317,6 +356,7 @@ public class Leitor extends AccessibilityService {
         if (pedido.isEmpty()) pedido.addAll(x.itens);
         if (mesa.isEmpty()) poeMesa(x.mesa, SystemClock.uptimeMillis());
         pedindo = true;
+        lembra();
     }
 
     private void registra(String m, List<String> l, java.time.LocalDateTime quando, boolean visto, boolean tudo) {
@@ -347,6 +387,7 @@ public class Leitor extends AccessibilityService {
     private void enviou(String m, long a, String como, boolean certo) {
         // recado de "Sucesso" sem o título do envio: só vale logo depois da tela Itens; pode ser da conta, com um pedido abandonado na memória
         if (!certo && envio == null && !(passouItens && (saiuItens == 0 || a - saiuItens < 15000))) return;
+        if (envio != null && envio.outro && (passouItens || !pedido.isEmpty())) { fecha(false); provavel = false; enviouEm = 0; } // é a resposta do pedido seguinte: o anterior foi, e este ainda não tinha sido percebido
         if (envio != null) { passo("Sucesso pelo " + como); fecha(true); return; }
         if (provavel) { provavel = false; return; } // é a resposta atrasada de um pedido que já está na lista
         List<String> l = junto();
@@ -403,9 +444,9 @@ public class Leitor extends AccessibilityService {
                     if (!ms.isEmpty()) tela.post(() -> { Memoria.abriuLista(this, todas, total, inteira, desde); if (Servico.agora != null) Servico.agora.redesenha(); });
                 } else if (q == Regras.Qual.OUTRA) {
                     for (Regras.Pedaco p : l) { String x = Regras.simples(p.texto); if (x.startsWith("conectando") || x.startsWith("enviando") || x.startsWith("aguarde")) conectando = true; else if (x.equals("grupos")) passouItens = false; }
-                    if (comeco - ouviu > 3000 && conectando && passouItens && envio == null && comeco - saiuItens < 3000) { passo("Conectando depois de Itens"); espera(mesa); } // não contou o toque em Enviar, mas está enviando
+                    if (comeco - ouviu > 3000 && conectando && passouItens && (envio == null || envio.outro) && comeco - saiuItens < 3000) { passo("Conectando depois de Itens"); espera(mesa); } // não contou o toque em Enviar, mas está enviando
                     // o iMenu volta ao começo sozinho quando envia; quem desiste passa por Grupos
-                    if (comeco - ouviu > 3000 && passouItens && envio == null && comeco - saiuItens < 4000 && Regras.comeco(l)) { passo("voltou ao começo depois de Itens"); espera(mesaAntes); }
+                    if (comeco - ouviu > 3000 && passouItens && (envio == null || envio.outro) && comeco - saiuItens < 4000 && Regras.comeco(l)) { passo("voltou ao começo depois de Itens"); espera(mesaAntes); }
                     t = Regras.entende(l, Memoria.agora());
                 }
                 break; // só a tela que a pessoa está vendo
@@ -441,18 +482,29 @@ public class Leitor extends AccessibilityService {
 
     /** Do Android 13 em diante: até 50 pedaços da tela numa resposta só. Sem o "não interrompa", cada pedaço vira uma pergunta, e cada pergunta espera o aplicativo de pedidos. */
     private static final int JUNTO = AccessibilityNodeInfo.FLAG_PREFETCH_DESCENDANTS_HYBRID | AccessibilityNodeInfo.FLAG_PREFETCH_UNINTERRUPTIBLE;
-    private static AccessibilityNodeInfo filho(AccessibilityNodeInfo n, int i) { return Build.VERSION.SDK_INT >= 33 ? n.getChild(i, JUNTO) : n.getChild(i); }
+    /** O Android 13, o 15 e o 16 às vezes dão erro por dentro ao buscar os pedaços juntos (NullPointerException em AccessibilityInteractionClient). Antes isso derrubava o app no meio do pedido. */
+    private static AccessibilityNodeInfo filho(AccessibilityNodeInfo n, int i) {
+        if (Build.VERSION.SDK_INT >= 33) try { return n.getChild(i, JUNTO); } catch (NullPointerException e) { /* tenta do jeito simples */ }
+        try { return n.getChild(i); } catch (NullPointerException e) { return null; }
+    }
+    private AccessibilityNodeInfo raiz() {
+        if (Build.VERSION.SDK_INT >= 33) try { clearCache(); return getRootInActiveWindow(JUNTO); } catch (NullPointerException e) { /* idem */ } // clearCache: o Android guarda uma cópia da tela, que pode ser de antes do último toque
+        return getRootInActiveWindow();
+    }
+    private static AccessibilityNodeInfo raiz(AccessibilityWindowInfo w) {
+        if (Build.VERSION.SDK_INT >= 33) try { return w.getRoot(JUNTO); } catch (NullPointerException e) { /* idem */ }
+        return w.getRoot();
+    }
 
     /** As telas do aplicativo de pedidos. Primeiro a que está em uso: o Android troca essa na hora, e a lista de janelas só depois que a animação acaba. */
     private List<AccessibilityNodeInfo> raizes() {
         List<AccessibilityNodeInfo> l = new ArrayList<>();
         // do Android 13 em diante, pede vários pedaços da tela de uma vez: menos idas e vindas
-        if (Build.VERSION.SDK_INT >= 33) clearCache(); // o Android guarda uma cópia da tela, que pode ser de antes do último toque
-        AccessibilityNodeInfo r = Build.VERSION.SDK_INT >= 33 ? getRootInActiveWindow(JUNTO) : getRootInActiveWindow();
+        AccessibilityNodeInfo r = raiz();
         if (r != null && r.getPackageName() != null && app.contentEquals(r.getPackageName())) { l.add(r); return l; }
         for (AccessibilityWindowInfo w : getWindows()) { // da janela de cima para a de baixo
             if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
-            r = Build.VERSION.SDK_INT >= 33 ? w.getRoot(JUNTO) : w.getRoot();
+            r = raiz(w);
             if (r != null && r.getPackageName() != null && app.contentEquals(r.getPackageName())) l.add(r);
         }
         return l;
