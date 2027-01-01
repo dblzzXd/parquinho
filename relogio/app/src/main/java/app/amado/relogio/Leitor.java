@@ -42,6 +42,7 @@ public class Leitor extends AccessibilityService {
     private long mesaEm; // quando a pessoa fez o que definiu a mesa; o que é de antes não muda mais nada
     private volatile boolean pedindo; // passou pela senha: há um pedido em andamento para esta mesa
     private volatile long proxima, proximaTela, tocouEm, avancou, telaEm, senhaEm;
+    private volatile boolean digitando; // o número da mesa ainda está sendo digitado: "1" pode virar "12"
     private long itensEm; // quando começou a última leitura da tela Itens; só na linha de leitura
     private final Regras.Teclas teclas = new Regras.Teclas();
     private long marcada; // quando está marcada a próxima leitura; 0 se nenhuma
@@ -141,7 +142,7 @@ public class Leitor extends AccessibilityService {
                     ouviu = a;
                     if (senha && !pediu) teclas.para();
                     String m = senha && !pediu ? null : teclas.toque(um);
-                    if (m != null) { poeMesa(m, a); avancou = a; }
+                    if (m != null) { digitando = false; avancou = a; poeMesa(m, a); }
                     // Pedido e Enviar valem mesmo com a tela da senha ainda marcada: a leitura pode estar atrasada
                     if (pediu) { pedindo = false; poeMesa("", a); fundo.post(() -> limpa(a)); passo("toque em Pedido"); }
                     else if (b.equals("x") && (qual == Regras.Qual.ITENS || qual == Regras.Qual.OUTRA)) fundo.post(() -> { tocados.clear(); pedido.clear(); inteiro = false; passo("tirou um item do pedido"); }); // vale o que a tela Itens mostrar agora
@@ -183,7 +184,7 @@ public class Leitor extends AccessibilityService {
                 if (podeSerNumero() && (qual == Regras.Qual.NUMERO || (e.getContentChangeTypes() & AccessibilityEvent.CONTENT_CHANGE_TYPE_TEXT) != 0) && a > pausaAte && a - avancou > 500) {
                     AccessibilityEvent c = AccessibilityEvent.obtain(e);
                     toque.removeCallbacksAndMessages(MUDOU);
-                    toque.postAtTime(() -> { String m = mesaDentro(fonte(c), new int[]{40}); if (m != null && a - avancou > 500) poeMesa(m, a); }, MUDOU, a);
+                    toque.postAtTime(() -> { String m = mesaDentro(fonte(c), new int[]{40}); if (m != null && a - avancou > 500) { digitando = true; poeMesa(m, a); } }, MUDOU, a);
                 }
                 break;
             case AccessibilityEvent.TYPE_VIEW_SCROLLED:
@@ -209,6 +210,7 @@ public class Leitor extends AccessibilityService {
     /** Conta ou Mapa de mesas, a mesa, "+" e a senha: é outro jeito de começar um pedido, sem digitar o número. */
     private void tocouMesa(String m, long quando) {
         if (!poeMesa(m, quando)) return;
+        digitando = false;
         tocouEm = quando;
         pedindo = false;
         fundo.post(() -> limpa(quando)); // itens de um pedido abandonado não passam para esta mesa
@@ -220,7 +222,8 @@ public class Leitor extends AccessibilityService {
     private void lembra() { fundo.removeCallbacks(lembrete); fundo.post(lembrete); }
     private android.content.SharedPreferences pasta() { return getSharedPreferences("pedido", MODE_PRIVATE); }
     private void guardaPedido() {
-        android.content.SharedPreferences.Editor e = pasta().edit().putLong("quando", System.currentTimeMillis()).putString("mesa", mesa).putBoolean("pedindo", pedindo).putBoolean("itens", passouItens)
+        android.content.SharedPreferences.Editor e = pasta().edit().putLong("quando", System.currentTimeMillis()).putString("mesa", digitando ? "" : mesa) // fechado com "1" de "12" digitado: melhor "Mesa ?" do que a mesa errada
+                .putBoolean("pedindo", pedindo).putBoolean("itens", passouItens)
                 .putString("pedido", String.join("\n", pedido)).putString("tocados", String.join("\n", tocados)).remove("envio");
         if (envio != null) e.putString("envio", envio.mesa + "\n" + envio.hora + "\n" + String.join("\n", envio.itens));
         e.apply();
@@ -268,7 +271,7 @@ public class Leitor extends AccessibilityService {
         List<Regras.Pedaco> l = new ArrayList<>();
         try { telaDe(fonte(e), l); } catch (RuntimeException x) { return; }
         List<String> ms = Regras.mesas(l);
-        if (mesa.isEmpty() && Regras.qual(l) == Regras.Qual.NUMERO && !ms.isEmpty() && poeMesa(ms.get(0), quando)) passo("mesa pela tela que saía");
+        if (mesa.isEmpty() && Regras.qual(l) == Regras.Qual.NUMERO && !ms.isEmpty() && poeMesa(ms.get(0), quando)) { digitando = false; passo("mesa pela tela que saía"); }
     }
 
     /** A tela Itens, na frente ou deslizando para fora. */
@@ -426,6 +429,7 @@ public class Leitor extends AccessibilityService {
                 if (!passou) qual = topo = q;
                 if (q == Regras.Qual.ITENS) saiuItens = 0; else if (passouItens && saiuItens == 0) saiuItens = comeco;
                 if (outra) passo("tela " + q + ", " + (comeco - telaEm) + " ms depois de abrir");
+                if (digitando && !passou && (q == Regras.Qual.SENHA || q == Regras.Qual.PRODUTOS || q == Regras.Qual.ITENS)) { digitando = false; lembra(); } // já avançou: o número está inteiro
                 if (q == Regras.Qual.SENHA) { if (outra) senhaEm = comeco; if (!pedindo) limpa(comeco); pedindo = true; break; } // o pedido começa aqui
                 bruto = texto(l);
                 Memoria.lidoEm = Memoria.agora();
@@ -433,7 +437,7 @@ public class Leitor extends AccessibilityService {
                 if (mesa.isEmpty() && ms.size() == 1 && pedindo && (q == Regras.Qual.PRODUTOS || q == Regras.Qual.ITENS || q == Regras.Qual.OUTRA) && poeMesa(ms.get(0), comeco)) passo("mesa pelo título da tela");
                 if (q == Regras.Qual.ENVIADO) { if (outra || envio != null) { boolean certo = false; for (Regras.Pedaco p : l) certo |= Regras.simples(p.texto).startsWith("envio de pedido"); enviou(mesaAntes, comeco, "texto da tela", certo); } }
                 else if (q == Regras.Qual.FALHOU) { if (envio != null) naoFoi(); }
-                else if (q == Regras.Qual.NUMERO) { limpa(); pedindo = false; if (!ms.isEmpty()) poeMesa(ms.get(0), comeco); else if (outra) poeMesa("", comeco); } // começa um pedido novo; uma leitura sem número não apaga o que já foi lido
+                else if (q == Regras.Qual.NUMERO) { limpa(); pedindo = false; if (!ms.isEmpty()) { digitando = comeco > avancou; poeMesa(ms.get(0), comeco); } else if (outra) poeMesa("", comeco); } // começa um pedido novo; uma leitura sem número não apaga o que já foi lido
                 else if (q == Regras.Qual.ITENS) { itensEm = comeco; provavel = false; itens(l, conta[1]); if (!inteiro && lidas == 0) { depressa = true; } } // abriu, mas a lista ainda não tinha sido montada
                 else if (q == Regras.Qual.PRODUTOS) passouItens = false;
                 else if (q == Regras.Qual.ABERTAS) {
