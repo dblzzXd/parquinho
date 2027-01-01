@@ -2,7 +2,7 @@ set -e
 P=app.amado.relogio
 visivel() { adb shell dumpsys window windows | grep -q "$1"; }
 foto() { adb exec-out screencap -p > "$1.png"; }
-quadro() { adb shell dumpsys window windows | grep -A40 "$1" | grep -oE 'frame=\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | head -1 | grep -oE '[0-9]+' | tr '\n' ' '; }
+quadro() { adb shell dumpsys window windows | grep -A40 "$1" | grep -oE '[fF]rame=\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | head -1 | grep -oE '[0-9]+' | tr '\n' ' '; }
 peca() { if visivel "Aviso do prato"; then echo "Aviso do prato"; else echo "Relogio na tela"; fi; }
 largura() { set -- $(quadro "$(peca)"); echo $(($3-$1)); }
 altura() { set -- $(quadro "$(peca)"); echo $(($4-$2)); }
