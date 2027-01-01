@@ -6,27 +6,36 @@ import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
+import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
-/** A janelinha do analista: uma linha por prato. Branca no tempo, amarela perto do limite, vermelha quando passou. Fica embaixo e pode ser arrastada pelo título. */
+/** A janelinha do analista: uma linha por prato. O número da mesa fica branco no tempo, amarelo perto do limite e vermelho quando passou. A do salão nasce do relógio; a da mesa fica embaixo e pode ser arrastada pelo título. */
 final class Painel {
     private final Context c;
     private final WindowManager wm;
     private final WindowManager.LayoutParams lugar;
+    private final Ilha ilha;
     private final LinearLayout caixa, lista;
+    private final Numero hora;
     private final ScrollView rolo;
     private final TextView titulo, resumo;
-    private boolean aberto, verFora;
+    private boolean aberto, verFora, doSalao;
+    private int painelY;
     private String assinatura = "", tocado = "";
     private int vermelhos;
 
@@ -35,22 +44,23 @@ final class Painel {
         wm = c.getSystemService(WindowManager.class);
         caixa = new LinearLayout(c);
         caixa.setOrientation(LinearLayout.VERTICAL);
-        caixa.setPadding(dp(18), dp(14), dp(18), dp(18));
-        GradientDrawable f = new GradientDrawable();
-        f.setColor(Color.BLACK);
-        f.setStroke(dp(3), Color.WHITE);
-        caixa.setBackground(f);
+        caixa.setPadding(dp(22), dp(20), dp(22), dp(22));
+        caixa.setLayoutParams(new ViewGroup.LayoutParams(largura(), -2));
 
         LinearLayout topo = new LinearLayout(c);
         topo.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout nomes = new LinearLayout(c);
         nomes.setOrientation(LinearLayout.VERTICAL);
-        titulo = texto(38, Color.WHITE, true);
-        resumo = texto(18, Color.WHITE, false);
+        titulo = texto(30, Color.WHITE, true);
+        hora = new Numero(c, Color.WHITE, dp(34));
+        resumo = texto(17, CINZA, false);
+        resumo.setLineSpacing(dp(3), 1);
+        nomes.setPadding(dp(12), 0, 0, 0);
+        nomes.addView(hora, new LinearLayout.LayoutParams(-2, -2));
         nomes.addView(titulo);
-        nomes.addView(resumo);
+        nomes.addView(resumo, abaixo(dp(12)));
         topo.addView(nomes, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView x = botao("✕", v -> { if (Servico.agora != null) Servico.agora.fechouPainel(); fecha(); });
+        TextView x = botao("✕", v -> fechaPessoa());
         x.setContentDescription("Fechar");
         topo.addView(x, margem(dp(8)));
         caixa.addView(topo);
@@ -63,11 +73,14 @@ final class Painel {
         rolo.addView(lista);
         caixa.addView(rolo);
 
-        lugar = new WindowManager.LayoutParams(-2, -2, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        lugar = new WindowManager.LayoutParams(1, 1, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT);
-        lugar.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-        lugar.y = Ajustes.de(c).getInt("painelY", dp(84)); // acima dos botões do aplicativo de pedidos
+        lugar.gravity = Gravity.TOP | Gravity.START;
+        lugar.windowAnimations = 0;
         lugar.setTitle("Analista dos pratos");
+        painelY = Ajustes.de(c).getInt("painelY", dp(84)); // a da mesa fica embaixo, acima dos botões do aplicativo de pedidos
+        ilha = new Ilha(c, wm, lugar);
+        ilha.camada(caixa);
         arrasta(topo);
     }
 
@@ -89,11 +102,9 @@ final class Painel {
         b.setGravity(Gravity.CENTER);
         b.setMinHeight(dp(56));
         b.setMinWidth(dp(56));
-        b.setPadding(dp(14), 0, dp(14), 0);
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(Color.BLACK);
-        g.setStroke(dp(2), Color.WHITE);
-        b.setBackground(g);
+        b.setPadding(dp(18), 0, dp(18), 0);
+        b.setBackground(redondo(ESCURO, 28));
+        Ilha.afunda(b);
         b.setClickable(true);
         b.setOnClickListener(f);
         return b;
@@ -102,19 +113,42 @@ final class Painel {
     @SuppressLint("ClickableViewAccessibility")
     private void arrasta(View v) {
         float[] de = new float[2];
+        boolean[] andou = new boolean[1];
         v.setOnTouchListener((x, e) -> {
-            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) { de[0] = e.getRawY(); de[1] = lugar.y; }
-            else if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
-                lugar.y = Math.max(0, Math.min(Math.round(de[1] + de[0] - e.getRawY()), c.getResources().getDisplayMetrics().heightPixels - caixa.getHeight()));
-                wm.updateViewLayout(caixa, lugar);
-            } else if (e.getActionMasked() == MotionEvent.ACTION_UP) Ajustes.de(c).edit().putInt("painelY", lugar.y).apply();
+            int a = e.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) { de[0] = e.getRawY(); de[1] = painelY; andou[0] = false; }
+            else if (a == MotionEvent.ACTION_MOVE) {
+                if (!andou[0] && Math.abs(e.getRawY() - de[0]) < ViewConfiguration.get(c).getScaledTouchSlop()) return true;
+                andou[0] = true;
+                if (doSalao) return true;
+                painelY = Math.max(0, Math.min(Math.round(de[1] + de[0] - e.getRawY()), c.getResources().getDisplayMetrics().heightPixels - ilha.destinoH()));
+                ilha.segue(ilha.destinoX(), c.getResources().getDisplayMetrics().heightPixels - ilha.destinoH() - painelY);
+            } else if (a == MotionEvent.ACTION_UP) {
+                if (!andou[0]) { if (doSalao) fechaPessoa(); } // tocar no relógio de novo fecha
+                else if (!doSalao) Ajustes.de(c).edit().putInt("painelY", painelY).apply();
+            }
             return true;
         });
     }
 
     boolean aberto() { return aberto; }
+    /** A lista do salão está aberta. */
+    boolean salao() { return aberto && doSalao; }
 
-    void fecha() { if (aberto) { wm.removeView(caixa); aberto = false; } assinatura = ""; verFora = false; tocado = ""; }
+    /** A lista volta a ser relógio; a da mesa desce. */
+    void fecha() {
+        if (aberto) {
+            aberto = false;
+            Ilha r = Servico.agora == null ? null : Servico.agora.ilha();
+            if (doSalao && r != null) ilha.volta(r); else ilha.larga();
+        }
+        assinatura = ""; verFora = false; tocado = "";
+    }
+    void larga() { aberto = false; ilha.larga(); }
+    private void fechaPessoa() {
+        if (Servico.agora == null) { fecha(); return; }
+        if (doSalao) Servico.agora.tocou(); else { Servico.agora.fechouPainel(); fecha(); }
+    }
 
     private void redesenha() { if (Servico.agora != null) Servico.agora.redesenha(); }
 
@@ -123,26 +157,33 @@ final class Painel {
         LocalDateTime a = Memoria.agora();
         List<Regras.Item> l = Memoria.daTela(c);
         l.sort(Regras.urgencia(a));
-        monta(Memoria.lugar(Memoria.mesa), "", l, Memoria.foraDaConta(c));
+        monta(false, Memoria.lugar(Memoria.mesa), "", l, Memoria.foraDaConta(c));
     }
 
     /** Tudo o que o tablet sabe do salão. */
     void mostraSalao() {
         String parada = Leitor.parada(c), falta = Memoria.falta(c);
-        monta("Salão", Memoria.movimento(c) + ".\n" + Rede.estado(c) + (parada.isEmpty() ? "" : "\n" + parada) + (falta.isEmpty() ? "" : "\n" + falta), Memoria.pratos(c), Memoria.foraDoSalao(c));
+        monta(true, "Salão", Memoria.movimento(c) + ".\n" + Rede.estado(c) + (parada.isEmpty() ? "" : "\n" + parada) + (falta.isEmpty() ? "" : "\n" + falta), Memoria.pratos(c), Memoria.foraDoSalao(c));
     }
 
-    private void monta(String nome, String sub, List<Regras.Item> itens, List<Regras.Item> fora) {
+    private void monta(boolean salao, String nome, String sub, List<Regras.Item> itens, List<Regras.Item> fora) {
         LocalDateTime a = Memoria.agora();
-        StringBuilder s = new StringBuilder(nome).append(sub).append(verFora).append(tocado).append(fora.size());
+        StringBuilder s = new StringBuilder(nome).append(salao ? a.getHour() * 60 + a.getMinute() : 0).append(sub).append(verFora).append(tocado).append(fora.size());
         for (Regras.Item i : itens) s.append('\n').append(i.chave()).append(i.minutos(a)).append(' ').append(Regras.limite(i));
         if (aberto && assinatura.contentEquals(s)) return; // nada mudou: não mexe na rolagem
         assinatura = s.toString();
+        if (aberto && salao != doSalao) { aberto = false; ilha.larga(); }
+        doSalao = salao;
         titulo.setText(nome);
+        titulo.setVisibility(salao ? View.GONE : View.VISIBLE);
+        hora.setVisibility(salao ? View.VISIBLE : View.GONE);
+        hora.mostra(String.format("%02d:%02d", a.getHour(), a.getMinute()));
+        Map<String, Integer> antes = new HashMap<>(); // onde cada prato estava, para ele deslizar até o lugar novo
+        if (aberto) for (int i = 0; i < lista.getChildCount(); i++) { View x = lista.getChildAt(i); if (x.getTag() != null) antes.put((String) x.getTag(), x.getTop()); }
         resumo.setText(itens.isEmpty() ? (sub.isEmpty() ? "" : sub + "\n") + "Nenhum prato na lista." : sub);
         resumo.setVisibility(resumo.length() == 0 ? View.GONE : View.VISIBLE);
         lista.removeAllViews();
-        for (Regras.Item i : itens) lista.addView(linha(i, a), abaixo(dp(10)));
+        for (Regras.Item i : itens) lista.addView(linha(i, a), abaixo(dp(8)));
         if (!fora.isEmpty()) {
             TextView b = botao(verFora ? "Esconder" : fora.size() + (fora.size() == 1 ? " item fora da conta: ver" : " itens fora da conta: ver"), v -> { verFora = !verFora; redesenha(); });
             lista.addView(b, abaixo(dp(14)));
@@ -160,9 +201,9 @@ final class Painel {
         for (Regras.Item i : itens) if (Regras.cor(i.minutos(a), Regras.limite(i)) == Regras.VERMELHO) v++;
         if (!aberto || v > vermelhos) { rolo.scrollTo(0, 0); rolo.post(() -> rolo.scrollTo(0, 0)); } // ao abrir, ou se mais um atrasou, mostra o começo
         vermelhos = v;
-        lugar.width = largura();
-        if (aberto) wm.updateViewLayout(caixa, lugar);
-        else { wm.addView(caixa, lugar); aberto = true; }
+        caixa.getLayoutParams().width = largura();
+        forma();
+        if (!antes.isEmpty()) desliza(antes);
     }
 
     /** Mesa, prato e tempo. Tocar na linha mostra o botão que tira só este prato desta mesa. */
@@ -171,20 +212,23 @@ final class Painel {
         int lim = Regras.limite(i), q = Regras.cor(m, lim), fundo = Ajustes.FUNDO[q], letra = Ajustes.LETRA[q];
         LinearLayout l = new LinearLayout(c);
         l.setGravity(Gravity.CENTER_VERTICAL);
-        l.setMinimumHeight(dp(92));
-        l.setPadding(dp(16), dp(10), dp(16), dp(10));
-        l.setBackgroundColor(fundo);
+        l.setMinimumHeight(dp(84));
+        l.setPadding(dp(6), dp(4), dp(10), dp(4));
+        l.setTag(i.chave());
 
-        LinearLayout mesa = new LinearLayout(c); // todas com a mesma largura, para os nomes ficarem alinhados
-        mesa.setGravity(Gravity.CENTER_VERTICAL);
-        Numero n = new Numero(c, letra, dp(58));
+        LinearLayout mesa = new LinearLayout(c); // a cor do prato fica aqui; todas com a mesma largura, para os nomes ficarem alinhados
+        mesa.setGravity(Gravity.CENTER);
+        mesa.setBackground(redondo(fundo, 22));
+        Numero n = new Numero(c, letra, dp(42));
         n.mostra(i.mesa.isEmpty() ? "?" : i.mesa);
         mesa.addView(n);
-        l.addView(mesa, new LinearLayout.LayoutParams(dp(112), -2));
+        LinearLayout.LayoutParams lm = new LinearLayout.LayoutParams(dp(104), dp(74));
+        lm.rightMargin = dp(20);
+        l.addView(mesa, lm);
 
         LinearLayout meio = new LinearLayout(c);
         meio.setOrientation(LinearLayout.VERTICAL);
-        TextView nome = texto(24, letra, true), diz = texto(18, letra, false);
+        TextView nome = texto(23, Color.WHITE, true), diz = texto(17, CINZA, false);
         nome.setText(i.nome);
         nome.setMaxLines(2);
         nome.setEllipsize(TextUtils.TruncateAt.END);
@@ -199,7 +243,7 @@ final class Painel {
             TextView b = botao(principal ? "Tirar da lista" : "Não contar", v -> { tocado = ""; if (principal) Memoria.tira(c, i); else Ajustes.trocaTipo(c, i.nome); redesenha(); });
             l.addView(b, margem(dp(14)));
         } else {
-            Numero t = new Numero(c, letra, dp(36));
+            Numero t = new Numero(c, Color.WHITE, dp(31));
             t.mostra(Regras.tempo(m));
             l.addView(t, margem(dp(14)));
         }
@@ -210,5 +254,47 @@ final class Painel {
     private static LinearLayout.LayoutParams abaixo(int cima) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.topMargin = cima; return p; }
     private int largura() { return Math.min(c.getResources().getDisplayMetrics().widthPixels - dp(24), dp(720)); }
 
-    void girou() { if (aberto) { lugar.width = largura(); wm.updateViewLayout(caixa, lugar); } }
+    void girou() { if (aberto) { caixa.getLayoutParams().width = largura(); forma(); } }
+
+    private static final int CINZA = 0xFFB9B9B9, ESCURO = 0xFF242424;
+    private GradientDrawable redondo(int cor, int raio) { GradientDrawable g = new GradientDrawable(); g.setColor(cor); g.setCornerRadius(dp(raio)); return g; }
+
+    /** A do salão nasce do relógio e cresce para baixo; a da mesa sobe de baixo. */
+    private void forma() {
+        DisplayMetrics d = c.getResources().getDisplayMetrics();
+        int[] t = ilha.mede(caixa);
+        Ilha r = Servico.agora == null ? null : Servico.agora.ilha();
+        int x = (d.widthPixels - t[0]) / 2, y = d.heightPixels - t[1] - painelY;
+        if (doSalao && r != null) {
+            x = Math.max(dp(12), Math.min(r.destinoX() + r.destinoW() / 2 - t[0] / 2, d.widthPixels - t[0] - dp(12)));
+            y = Math.min(r.destinoY(), d.heightPixels - t[1] - dp(12));
+        }
+        y = Math.max(0, y);
+        if (!aberto) {
+            aberto = true;
+            if (!ilha.presa()) {
+                if (doSalao && r != null) ilha.fica(r.destinoX(), r.destinoY(), r.destinoW(), r.destinoH(), r.raioDestino(), r.corDestino());
+                else ilha.fica(x, y + dp(70), t[0], t[1], dp(44), Color.BLACK);
+            }
+            ilha.prende();
+        }
+        ilha.mostra(caixa);
+        ilha.vai(x, y, t[0], t[1], dp(44), Color.BLACK);
+    }
+
+    private void desliza(Map<String, Integer> antes) {
+        lista.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                lista.getViewTreeObserver().removeOnPreDrawListener(this);
+                for (int i = 0; i < lista.getChildCount(); i++) {
+                    View x = lista.getChildAt(i);
+                    Integer de = x.getTag() == null ? null : antes.get((String) x.getTag());
+                    if (x.getTag() == null || de != null && de == x.getTop()) continue;
+                    if (de == null) x.setAlpha(0); else x.setTranslationY(de - x.getTop());
+                    x.animate().translationY(0).alpha(1).setDuration(420).setInterpolator(Ilha.SUAVE).start();
+                }
+                return true;
+            }
+        });
+    }
 }

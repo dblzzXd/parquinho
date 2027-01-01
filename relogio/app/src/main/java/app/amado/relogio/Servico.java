@@ -14,6 +14,8 @@ import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -29,7 +31,9 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
+import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.time.ZonedDateTime;
@@ -45,11 +49,15 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
 
     private final Handler relogio = new Handler(Looper.getMainLooper());
     private WindowManager wm;
-    private WindowManager.LayoutParams lugar;
-    private LinearLayout caixa;
+    private Ilha caixa; // a peça que vira relógio ou aviso
+    private LinearLayout rel;
+    private FrameLayout bola; // quantos pratos atrasados
     private static final int CRESCE = 20000, CADA = 3000; // a janelinha fica crescida 20 s, trocando de aviso a cada 3 s
-    private Numero hora, avisoHora, avisoMesa, avisoTempo;
-    private TextView atrasos, avisoRotulo, avisoNome, avisoTxt;
+    private Numero hora, atrasos, avisoHora, avisoMesa, avisoTempo;
+    private Pontos pontos;
+    private TextView avisoNome, avisoTxt;
+    private String noAviso = "";
+    private boolean crescido;
     private LinearLayout aviso;
     private List<Memoria.Aviso> fila = new ArrayList<>();
     private int vez;
@@ -111,10 +119,10 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
         Rede.desliga();
         if (agora == this) agora = null;
         if (caixa != null) {
-            painel.fecha();
+            painel.larga();
             Ajustes.de(this).unregisterOnSharedPreferenceChangeListener(this);
             unregisterReceiver(tela);
-            wm.removeView(caixa);
+            caixa.larga();
             caixa = null;
         }
         super.onDestroy();
@@ -147,15 +155,22 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
 
     @SuppressLint("ClickableViewAccessibility")
     private void monta() {
-        caixa = new LinearLayout(this);
-        caixa.setOrientation(LinearLayout.VERTICAL);
-        caixa.setGravity(Gravity.CENTER_HORIZONTAL);
+        WindowManager.LayoutParams l = new WindowManager.LayoutParams(1, 1, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT);
+        l.gravity = Gravity.TOP | Gravity.START;
+        l.windowAnimations = 0;
+        l.setTitle("Relogio na tela");
+        caixa = new Ilha(this, wm, l);
+
+        rel = new LinearLayout(this);
+        rel.setGravity(Gravity.CENTER_VERTICAL);
+        rel.setLayoutParams(new ViewGroup.LayoutParams(-2, -2));
         hora = new Numero(this, Color.WHITE, 0);
-        atrasos = texto(20, true);
-        atrasos.setTextColor(0xFFFF6257);
-        atrasos.setPadding(0, dp(8), 0, 0);
-        caixa.addView(hora, new LinearLayout.LayoutParams(-2, -2));
-        caixa.addView(atrasos, new LinearLayout.LayoutParams(-2, -2));
+        atrasos = new Numero(this, Color.WHITE, 0);
+        bola = new FrameLayout(this);
+        bola.addView(atrasos, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        rel.addView(hora, new LinearLayout.LayoutParams(-2, -2));
+        rel.addView(bola, new LinearLayout.LayoutParams(0, 0));
 
         // o aviso: mesa e tempo enormes, o prato e o que fazer
         aviso = new LinearLayout(this);
@@ -163,62 +178,95 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
         LinearLayout cima = new LinearLayout(this), meio = new LinearLayout(this);
         cima.setGravity(Gravity.CENTER_VERTICAL);
         meio.setGravity(Gravity.BOTTOM);
-        avisoRotulo = texto(26, true);
-        avisoHora = new Numero(this, Color.WHITE, dp(26));
-        avisoMesa = new Numero(this, Color.WHITE, dp(128));
-        avisoTempo = new Numero(this, Color.WHITE, dp(72));
-        cima.addView(avisoRotulo, new LinearLayout.LayoutParams(0, -2, 1));
+        avisoHora = new Numero(this, Color.WHITE, dp(24));
+        avisoMesa = new Numero(this, Color.WHITE, dp(112));
+        avisoTempo = new Numero(this, Color.WHITE, dp(62));
+        pontos = new Pontos(this);
         cima.addView(avisoHora, new LinearLayout.LayoutParams(-2, -2));
+        cima.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        cima.addView(pontos, new LinearLayout.LayoutParams(-2, -2));
         meio.addView(avisoMesa, new LinearLayout.LayoutParams(-2, -2));
         meio.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         meio.addView(avisoTempo, new LinearLayout.LayoutParams(-2, -2));
-        avisoNome = texto(32, true);
+        avisoNome = texto(30, true);
         avisoNome.setMaxLines(2);
         avisoNome.setEllipsize(TextUtils.TruncateAt.END);
-        avisoTxt = texto(24, false);
+        avisoTxt = texto(21, false);
         aviso.addView(cima);
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-        p.topMargin = dp(14);
-        p.bottomMargin = dp(18);
+        p.topMargin = dp(22);
+        p.bottomMargin = dp(24);
         aviso.addView(meio, p);
         aviso.addView(avisoNome);
-        avisoTxt.setPadding(0, dp(6), 0, 0);
+        avisoTxt.setPadding(0, dp(7), 0, 0);
         aviso.addView(avisoTxt);
-        aviso.setPadding(dp(10), dp(4), dp(10), dp(6));
-        caixa.addView(aviso, new LinearLayout.LayoutParams(larguraAviso(), -2));
-        aviso.setVisibility(View.GONE);
+        aviso.setPadding(dp(36), dp(28), dp(36), dp(30));
+        aviso.setLayoutParams(new ViewGroup.LayoutParams(larguraAviso(), -2));
 
-        lugar = new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT);
-        lugar.gravity = Gravity.TOP | Gravity.START;
-        lugar.setTitle("Relogio na tela");
+        caixa.camada(rel);
+        caixa.camada(aviso);
         aparencia();
-        coloca();
         caixa.setOnTouchListener(new Arrasta());
-        // só depois de medir dá para saber se cabe
-        caixa.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (r - l != or - ol || b - t != ob - ot) v.post(this::coloca); });
-        wm.addView(caixa, lugar);
+        hora.mostra(ZonedDateTime.now(Ajustes.BRASILIA).format(Ajustes.segundos(this) ? HMS : HM));
+        caixa.mostra(rel);
+        forma();
+        caixa.prende();
+    }
+
+    /** Os pontinhos dizem em qual aviso está e quantos são; o da vez é um traço. */
+    private static final class Pontos extends View {
+        private final Paint tinta = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float p = getResources().getDisplayMetrics().density;
+        private int n, vez;
+        Pontos(Context c) { super(c); }
+        void mostra(int n, int vez, int cor) {
+            if (this.n != n) requestLayout();
+            this.n = n; this.vez = vez;
+            tinta.setColor(cor);
+            setContentDescription(n > 1 ? "Aviso " + (vez + 1) + " de " + n : null);
+            invalidate();
+        }
+        @Override protected void onMeasure(int a, int b) { int k = Math.min(n, 8); setMeasuredDimension(Math.round(k < 2 ? 0 : (k * 17 + 9) * p), Math.round(10 * p)); }
+        @Override protected void onDraw(Canvas c) {
+            float x = 0;
+            int k = Math.min(n, 8);
+            for (int i = 0; i < k; i++) { boolean eu = i == Math.min(vez, k - 1); float w = (eu ? 26 : 10) * p; tinta.setAlpha(eu ? 255 : 90); c.drawRoundRect(x, 0, x + w, 10 * p, 5 * p, 5 * p, tinta); x += w + 7 * p; }
+        }
     }
 
     private int larguraAviso() { return Math.min(getResources().getDisplayMetrics().widthPixels - dp(60), dp(560)); }
 
     private void aparencia() {
         int s = Ajustes.tamanho(this);
-        hora.altura(dp(s * 1.15f));
+        float a = s * 1.1f;
+        hora.altura(dp(a));
         hora.fixo(Ajustes.segundos(this));
-        caixa.setPadding(dp(20), dp(14), dp(20), dp(16));
+        rel.setPadding(dp(a * .66f), dp(a * .42f), dp(a * .66f), dp(a * .42f));
+        atrasos.altura(dp(a * .46f));
+        LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) bola.getLayoutParams();
+        p.width = p.height = dp(a * .94f);
+        p.leftMargin = dp(a * .36f);
+        p.rightMargin = -dp(a * .28f);
+        bola.setLayoutParams(p);
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(Ajustes.FUNDO[Regras.VERMELHO]);
+        bola.setBackground(g);
     }
 
-    /** O relógio é preto; o aviso toma a cor do prato. */
-    private void pinta(int cor) {
-        int fundo = cor < 0 ? Color.BLACK : Ajustes.FUNDO[cor], letra = cor < 0 ? Color.WHITE : Ajustes.LETRA[cor];
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(fundo);
-        g.setStroke(dp(3), letra);
-        caixa.setBackground(g);
-        for (Numero n : new Numero[]{hora, avisoHora, avisoMesa, avisoTempo}) n.cor(letra);
-        for (TextView t : new TextView[]{avisoRotulo, avisoNome, avisoTxt}) t.setTextColor(letra);
+    /** Estica a peça até o relógio ou até o aviso. O lugar é guardado em fração da tela, para valer deitado e em pé. */
+    private void forma() {
+        int[] t = caixa.mede(crescido ? aviso : rel);
+        SharedPreferences p = Ajustes.de(this);
+        DisplayMetrics d = getResources().getDisplayMetrics();
+        int x = Math.round(p.getFloat("x", .5f) * Math.max(0, d.widthPixels - t[0])), y = Math.round(p.getFloat("y", 0f) * Math.max(0, d.heightPixels - t[1]));
+        caixa.vai(x, Math.max(y, Math.min(dp(6), d.heightPixels - t[1])), t[0], t[1], crescido ? dp(44) : t[1] / 2f, crescido ? Ajustes.FUNDO[fila.get(vez).cor] : Color.BLACK);
+    }
+
+    private void letras(int cor) {
+        for (Numero n : new Numero[]{avisoHora, avisoMesa, avisoTempo}) n.cor(cor);
+        avisoNome.setTextColor(cor);
+        avisoTxt.setTextColor(cor);
     }
 
     private void mostra() {
@@ -263,31 +311,37 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
             trocaEm = a + CADA;
         }
         if (a >= ate) fila.clear();
-        boolean cresce = !fila.isEmpty();
+        boolean cresce = !fila.isEmpty() && !painel.salao(); // com a lista aberta, ela mesma mostra a mudança
         relogio.removeCallbacks(troca);
         if (cresce) relogio.postDelayed(troca, Math.max(50, Math.min(trocaEm, ate) - a));
 
         int faltam = 0;
         for (Memoria.Aviso v : Memoria.avisos(this)) if (v.cor == Regras.VERMELHO) faltam++;
-        atrasos.setText(faltam + (faltam == 1 ? " aviso" : " avisos"));
-        atrasos.setVisibility(faltam == 0 || cresce ? View.GONE : View.VISIBLE);
-        hora.setVisibility(cresce ? View.GONE : View.VISIBLE);
-        aviso.setVisibility(cresce ? View.VISIBLE : View.GONE);
-        pinta(cresce ? fila.get(vez).cor : -1);
+        atrasos.mostra(String.valueOf(faltam));
+        bola.setContentDescription(faltam + (faltam == 1 ? " prato atrasado" : " pratos atrasados"));
+        bola.setVisibility(faltam == 0 ? View.GONE : View.VISIBLE);
         if (cresce) {
             Memoria.Aviso v = fila.get(vez);
-            avisoRotulo.setText(fila.size() > 1 ? "Mesa  (" + (vez + 1) + " de " + fila.size() + ")" : "Mesa");
+            int letra = Ajustes.LETRA[v.cor];
+            letras(letra);
+            pontos.mostra(fila.size(), vez, letra);
             avisoMesa.mostra(v.mesa.isEmpty() ? "?" : v.mesa);
+            avisoMesa.setContentDescription("Mesa " + v.mesa);
             avisoTempo.mostra(v.tempo);
             avisoNome.setText(v.nome);
             avisoTxt.setText(v.texto);
+            if (crescido && !noAviso.equals(v.chave)) caixa.troca(aviso);
+            noAviso = v.chave;
         }
+        crescido = cresce;
+        caixa.mostra(cresce ? aviso : rel);
+        forma();
         if (!mesaVista.isEmpty()) { if (!mesaVista.equals(mesaFechada)) painel.mostraMesa(); }
         else if (painel.aberto()) painel.mostraSalao();
     }
 
     /** Toque no relógio: abre ou fecha a lista. */
-    private void tocou() {
+    void tocou() {
         if (Leitor.agora != null) Leitor.agora.leiaJa();
         ate = 0;
         if (painel.aberto()) { mesaFechada = mesaVista; painel.fecha(); }
@@ -298,17 +352,9 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
 
     void fechouPainel() { mesaFechada = mesaVista; }
 
-    /** O lugar é guardado em fração da tela, para valer deitado e em pé. */
-    private void coloca() {
-        if (caixa == null) return;
-        SharedPreferences p = Ajustes.de(this);
-        DisplayMetrics d = getResources().getDisplayMetrics();
-        lugar.x = Math.round(p.getFloat("x", .5f) * Math.max(0, d.widthPixels - caixa.getWidth()));
-        lugar.y = Math.round(p.getFloat("y", 0f) * Math.max(0, d.heightPixels - caixa.getHeight()));
-        if (caixa.isAttachedToWindow()) wm.updateViewLayout(caixa, lugar);
-    }
+    Ilha ilha() { return caixa; }
 
-    @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); if (caixa != null) { aviso.getLayoutParams().width = larguraAviso(); aviso.requestLayout(); caixa.post(this::coloca); painel.girou(); } }
+    @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); if (caixa != null) { aviso.getLayoutParams().width = larguraAviso(); forma(); painel.girou(); } }
 
     @Override public void onSharedPreferenceChanged(SharedPreferences p, String k) {
         if (caixa == null || "x".equals(k) || "y".equals(k) || "painelY".equals(k)) return;
@@ -330,7 +376,7 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
         @Override public boolean onTouch(View v, MotionEvent e) {
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
-                    tx = e.getRawX(); ty = e.getRawY(); x0 = lugar.x; y0 = lugar.y; andou = segurou = false;
+                    tx = e.getRawX(); ty = e.getRawY(); x0 = caixa.destinoX(); y0 = caixa.destinoY(); andou = segurou = false;
                     relogio.postDelayed(segura, 700);
                     return true;
                 case MotionEvent.ACTION_MOVE:
@@ -340,17 +386,15 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
                     andou = true;
                     relogio.removeCallbacks(segura);
                     DisplayMetrics d = getResources().getDisplayMetrics();
-                    lugar.x = Math.max(0, Math.min(Math.round(x0 + dx), d.widthPixels - v.getWidth()));
-                    lugar.y = Math.max(0, Math.min(Math.round(y0 + dy), d.heightPixels - v.getHeight()));
-                    wm.updateViewLayout(caixa, lugar);
+                    caixa.segue(Math.max(0, Math.min(Math.round(x0 + dx), d.widthPixels - caixa.destinoW())), Math.max(0, Math.min(Math.round(y0 + dy), d.heightPixels - caixa.destinoH())));
                     return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
                     relogio.removeCallbacks(segura);
                     if (andou) {
                         DisplayMetrics m = getResources().getDisplayMetrics();
-                        Ajustes.de(Servico.this).edit().putFloat("x", lugar.x / (float) Math.max(1, m.widthPixels - v.getWidth()))
-                                .putFloat("y", lugar.y / (float) Math.max(1, m.heightPixels - v.getHeight())).apply();
+                        Ajustes.de(Servico.this).edit().putFloat("x", caixa.destinoX() / (float) Math.max(1, m.widthPixels - caixa.destinoW()))
+                                .putFloat("y", caixa.destinoY() / (float) Math.max(1, m.heightPixels - caixa.destinoH())).apply();
                     } else if (!segurou && e.getActionMasked() == MotionEvent.ACTION_UP)
                         tocou();
                     return true;

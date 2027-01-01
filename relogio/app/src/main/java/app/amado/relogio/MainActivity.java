@@ -32,7 +32,7 @@ import java.util.function.IntConsumer;
 
 /** Tela de ajustes: liga e desliga, movimento da casa, tamanho e segundos. */
 public class MainActivity extends Activity {
-    private static final int LIGADO = Color.WHITE, APAGADO = Color.BLACK;
+    private static final int LIGADO = Color.WHITE, APAGADO = 0xFF242424;
     private Button liga, segundos;
     private TextView estado;
     private GridLayout limites;
@@ -58,6 +58,7 @@ public class MainActivity extends Activity {
         b.setTypeface(Ajustes.letra(this, true));
         b.setMinHeight(dp(68));
         b.setStateListAnimator(null);
+        Ilha.afunda(b);
         b.setOnClickListener(f);
         return b;
     }
@@ -66,7 +67,7 @@ public class MainActivity extends Activity {
         b.setText(s);
         GradientDrawable g = new GradientDrawable();
         g.setColor(on ? LIGADO : APAGADO);
-        g.setStroke(dp(2), Color.WHITE);
+        g.setCornerRadius(dp(34));
         b.setBackground(g);
         b.setTextColor(on ? Color.BLACK : Color.WHITE);
         b.setSelected(on);
@@ -126,10 +127,10 @@ public class MainActivity extends Activity {
         senha.setSingleLine(true);
         senha.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         senha.setTypeface(Ajustes.letra(this, false));
-        senha.setPadding(dp(18), dp(18), dp(18), dp(18));
+        senha.setPadding(dp(28), dp(18), dp(28), dp(18));
         GradientDrawable borda = new GradientDrawable();
-        borda.setColor(Color.BLACK);
-        borda.setStroke(dp(2), Color.WHITE);
+        borda.setColor(APAGADO);
+        borda.setCornerRadius(dp(34));
         senha.setBackground(borda);
         c.addView(senha, linha(dp(12)));
         juntar = botao(v -> junta());
