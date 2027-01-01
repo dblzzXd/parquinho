@@ -158,9 +158,10 @@ if adb logcat -d | grep -A3 "FATAL EXCEPTION" | grep -q $P; then echo "o app cai
 fi
 ruim=0
 conta() { guardado > salao.txt; t=0; q=0; for m in $(echo "$1" | tr , ' '); do for p in "Moqueca de polvo p/2" "File ao funghi p/3" "Lasanha de camarao"; do t=$((t+1)); if grep -q ">$m&#9;$p" salao.txt; then q=$((q+1)); fi; done; done; }
-corre() { # nome, mesas, intervalo, jeito do aplicativo
+corre() { # nome, mesas, intervalo, jeito do aplicativo, em quantos segundos fechar o relógio à força
   if [ -n "$SO" ] && ! echo "$1" | grep -qE "$SO"; then return 0; fi
   adb shell am force-stop app.amado.falso; sleep 1; adb logcat -c; adb shell am start -W -S -n app.amado.falso/.Tela --es mesas "$2" --ei passo $3 $4 > /dev/null
+  for s in $5; do sleep $s; adb shell kill $(adb shell pidof $P | tr -d '\r') || true; done
   for i in $(seq 1 240); do if adb logcat -d -s FALSO | grep -q "acabou="; then break; fi; sleep 1; done; adb logcat -d -s FALSO | grep -q "acabou=" || echo "AVISO o teste acabou antes dos toques"; sleep 3; for i in $(seq 1 7); do conta "$2"; if [ $q = $t ]; then break; fi; sleep 3; done; adb logcat -d -b crash -t 60 | grep -A18 "FATAL" | sed 's/^/CAIU /' || true; adb logcat -d | grep -E "RELOGIO.*ERRO|ANR in $P|Killing .*$P|Process $P .*died" | cut -c1-220 | sed 's/^/CAIU /' || true; adb logcat -b crash -c; # sem ver o "Sucesso", o pedido entra em 12 s
   adb logcat -d -s FALSO | grep travou || true
   echo "RAPIDO $1, $3 ms: $q de $t pratos na mesa certa"; echo "RAPIDO telas: $(adb logcat -d -s RELOGIO | grep -oE '[A-Z]+ [0-9]+ ms' | cut -d' ' -f1 | sort | uniq -c | tr -s ' ' | tr '\n' ';')"
@@ -172,6 +173,8 @@ corre "telas que deslizam" 31,32,33 700; corre "telas que deslizam" 27,28,29 300
 corre "sem avisar os toques" 40,42,43 700 "--ez surdo true"; corre "sem avisar os toques" 15,16,17 400 "--ez surdo true"
 corre "lerdo" 41,44,47 300 "--ez lerdo true"; corre "lerdo sem avisar os toques" 1,2,3 700 "--ez lerdo true --ez surdo true"
 corre "mesma janela" 18,19,20 300 "--ez uma true"; corre "mesma janela" 24,26,30 130 "--ez uma true"
+# o Android fecha o relógio no meio do pedido, duas vezes: ele continua de onde parou
+corre "fechado no meio" 11,12,14 700 "" "9 20"
 # os títulos das telas não aparecem para o app, ou vêm diferentes
 corre "sem títulos" 51,52,53 300 "--ez semTitulo true"; corre "sem títulos e sem os toques" 54,55,56 700 "--ez semTitulo true --ez surdo true"
 corre "lerdo e sem títulos" 65,66,67 300 "--ez semTitulo true --ez lerdo true"

@@ -231,6 +231,8 @@ public class Leitor extends AccessibilityService {
         pedindo = p.getBoolean("pedindo", false);
         passouItens = p.getBoolean("itens", false);
         if (passouItens) saiuItens = SystemClock.uptimeMillis();
+        pedido.clear();
+        tocados.clear();
         pedido.addAll(linhas(p.getString("pedido", "")));
         tocados.addAll(linhas(p.getString("tocados", "")));
         String[] v = p.getString("envio", "").split("\n", 3);
