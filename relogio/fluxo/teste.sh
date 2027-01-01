@@ -182,12 +182,13 @@ corre() { # nome, mesas, intervalo, jeito do aplicativo, em quantos segundos fec
 for k in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $k 1; done
 corre "telas que deslizam" 31,32,33 700; corre "telas que deslizam" 27,28,29 300; corre "telas que deslizam" 36,37,39 130
 corre "sem avisar os toques" 40,42,43 700 "--ez surdo true"; corre "sem avisar os toques" 15,16,17 400 "--ez surdo true"
-corre "lerdo" 41,44,47 300 "--ez lerdo true"; corre "lerdo sem avisar os toques" 1,2,3 700 "--ez lerdo true --ez surdo true"
+corre "lerdo" 41,44,47 300 "--ez lerdo true"; corre "lerdo sem avisar os toques" 2,3,7 700 "--ez lerdo true --ez surdo true"
 corre "mesma janela" 18,19,20 300 "--ez uma true"; corre "mesma janela" 24,26,30 130 "--ez uma true"
 # o Android fecha o relógio no meio do pedido, duas vezes: ele continua de onde parou
 r0=$ruim; q=9; t=9; corre "fechado no meio" 11,12,14 700 "" "9 20"; ruim=$r0
 # se fechou bem na hora de digitar a mesa, os pratos ficam como "Mesa ?", mas não somem
 if [ $q -lt $t ] && [ $((q + $(grep -cE ">&#9;(Moqueca de polvo|File ao funghi|Lasanha de camarao)" salao.txt || true))) -lt $t ]; then echo "ERRO fechado no meio: prato sumiu"; ruim=1; fi
+if [ -z "$SO" ] || echo "fechado no meio" | grep -qE "$SO"; then if grep -qE ">1&#9;(Moqueca de polvo|File ao funghi|Lasanha de camarao)" salao.txt && [ $q -lt $t ]; then echo "ERRO fechado no meio: prato na mesa errada"; ruim=1; fi; fi
 # o servidor do iMenu está 17 min na frente: a Detalhada não pode duplicar o prato nem mudar a hora
 corre "servidor adiantado" 4 700 "--ei adianta 17"
 if [ -z "$SO" ] || echo "servidor adiantado" | grep -qE "$SO"; then
