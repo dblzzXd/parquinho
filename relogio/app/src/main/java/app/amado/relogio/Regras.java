@@ -219,16 +219,31 @@ final class Regras {
     }
 
     /* ---------- que tela do iMenu é esta ---------- */
-    enum Qual { SENHA, NUMERO, PRODUTOS, ITENS, ENVIADO, ABERTAS, OUTRA }
+    enum Qual { SENHA, NUMERO, PRODUTOS, ITENS, ENVIADO, FALHOU, ABERTAS, OUTRA }
     static Qual qual(List<Pedaco> l) {
         java.util.Set<String> t = new java.util.HashSet<>();
         for (Pedaco p : l) { String c = simples(p.texto); if (c.contains("senha")) return Qual.SENHA; t.add(c); } // senha: nada desta tela é usado nem guardado
-        if (t.contains("envio de pedido")) { for (String c : t) if (c.startsWith("sucesso")) return Qual.ENVIADO; return Qual.OUTRA; }
+        if (t.contains("envio de pedido")) {
+            for (String c : t) if (deuErro(c)) return Qual.FALHOU;
+            for (String c : t) if (c.contains("sucesso")) return Qual.ENVIADO;
+            return Qual.OUTRA; // ainda sem resposta
+        }
         if (t.contains("numero da mesa")) return Qual.NUMERO;
         if (t.contains("itens") && t.contains("enviar")) return Qual.ITENS;
         if (t.contains("mesas abertas")) return Qual.ABERTAS;
         if (t.contains("produtos")) return Qual.PRODUTOS;
         return Qual.OUTRA;
+    }
+
+    private static final Pattern ERRO = Pattern.compile("\\b(erro|falh\\w*|nao|sem sucesso|sem conexao|recusad\\w*|negad\\w*|expirou|timeout)\\b");
+    /** O recado do envio diz que o pedido não foi. */
+    static boolean deuErro(String s) { return ERRO.matcher(simples(s)).find(); }
+
+    /** Um prato lançado sem a mesa ("Mesa ?") que é este mesmo, visto agora numa mesa com número; null se não há. */
+    static Item semMesa(java.util.Collection<Item> l, Item i) {
+        if (i.mesa.isEmpty()) return null;
+        for (Item x : l) if (x.mesa.isEmpty() && mesmoPrato(x.nome, i.nome) && Math.abs(Duration.between(x.hora, i.hora).toMinutes()) <= 3) return x;
+        return null;
     }
 
     /** Os números de mesa que aparecem sozinhos na tela. */
@@ -248,6 +263,7 @@ final class Regras {
     static final class Teclas {
         private String n; // null: não está juntando
         void para() { n = null; }
+        boolean juntando() { return n != null; }
         /** Devolve a mesa quando a pessoa toca em AVANÇAR; nos outros toques, null. */
         String toque(String texto) {
             String s = simples(texto);

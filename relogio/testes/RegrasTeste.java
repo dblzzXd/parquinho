@@ -26,6 +26,7 @@ public class RegrasTeste {
 
     static void sim(String n, boolean v) { if (!v) ruins++; System.out.println((v ? "OK  " : "XX  ") + n); }
 
+    private static String inteiroP() { return Regras.legivel("P/3 CAMARAO,LULA,POLVO,LAGOSTIN,PEIXE NA CHAPA"); }
     private static String toques(String... l) { Regras.Teclas k = new Regras.Teclas(); String r = ""; for (String s : l) { String m = k.toque(s); if (m != null) r += m; } return r; }
 
     public static void main(String[] a) {
@@ -73,7 +74,10 @@ sim("situação do prato", (Regras.situacao(68, 60) + "/" + Regras.situacao(60, 
         sim("mesa pelos toques", toques("PEDIDO", "2", "3", "<<<", "2", "AVANÇAR").equals("22") && toques("PEDIDO", "1", "0", "1", "AVANÇAR").equals("101") && toques("Pedido", "4", "AVANÇAR").equals("4"));
         sim("senha nunca vira mesa", toques("2", "2", "AVANÇAR").isEmpty() && toques("PEDIDO", "1", "2", "1", "2", "AVANÇAR").isEmpty() && toques("PEDIDO", "VOLTAR", "2", "2", "AVANÇAR").isEmpty() && toques("PEDIDO", "2", "2", "AVANÇAR", "1", "0", "AVANÇAR").equals("22"));
         sim("linhas da tela Itens", Regras.quantidades(it1) == 3 && Regras.quantidades(it2) == 3);
-        sim("envio com sucesso", Regras.qual(tela("Envio de Pedido", "Sucesso", "OK")) == Regras.Qual.ENVIADO && Regras.qual(tela("Envio de Pedido", "Erro ao conectar", "OK")) == Regras.Qual.OUTRA);
+        sim("envio com sucesso", Regras.qual(tela("Envio de Pedido", "Sucesso", "OK")) == Regras.Qual.ENVIADO && Regras.qual(tela("Envio de Pedido", "Enviado com sucesso!", "OK")) == Regras.Qual.ENVIADO);
+        sim("envio que deu erro ou ainda espera", Regras.qual(tela("Envio de Pedido", "Erro ao conectar", "OK")) == Regras.Qual.FALHOU && Regras.qual(tela("Envio de Pedido", "Não enviado com sucesso", "OK")) == Regras.Qual.FALHOU && Regras.qual(tela("Envio de Pedido", "Aguarde")) == Regras.Qual.OUTRA);
+        List<Regras.Item> sm = List.of(new Regras.Item("", "Camarao, lula, polvo, la p/3", AGORA, false), new Regras.Item("5", "Moqueca p/2", AGORA, false));
+        sim("Mesa ? vira a mesa certa", Regras.semMesa(sm, new Regras.Item("7", inteiroP(), AGORA.minusMinutes(1), false)) == sm.get(0) && Regras.semMesa(sm, new Regras.Item("7", "Moqueca p/2", AGORA, false)) == null && Regras.semMesa(sm, new Regras.Item("7", inteiroP(), AGORA.minusMinutes(9), false)) == null);
         List<Regras.Pedaco> ab = tela("Mesas Abertas", "MESA 7 ( )", "MESA 42 (FULANO)", "MESA 100 ( )", "VOLTAR");
         sim("mesas abertas, sem o nome do cliente", Regras.qual(ab) == Regras.Qual.ABERTAS && Regras.mesas(ab).toString().equals("[7, 42, 100]"));
         sim("viagem fora do salão", !Regras.salao("101") && !Regras.salao("299") && Regras.salao("47"));

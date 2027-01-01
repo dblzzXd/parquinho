@@ -24,7 +24,8 @@ public class Tela extends Activity {
     static final Object[][] ITENS = {{"FULANO", 68, "1,000", "P/3 PICANHA ARGENTINA NA CHAPA", "R$ 228,00"}, {"FULANO", 68, "1,000", "CER ORIGINAL 600ML", "R$ 20,00"}, {"FULANO", 60, "65,000", "DIFERENCA 4", "R$ 65,00"},
             {"BELTRANA", 47, "1,000", "CASQUINHA DE SIRI NA MANTEIGA", "R$ 26,00"}, {"BELTRANA", 12, "1,000", "P/2 PEIXE BRANCO C/CAMARAO", "R$ 158,00"}};
     /** Como no iMenu, cada tela é uma janela nova que desliza. Com "uma" tudo acontece na mesma janela. */
-    static boolean uma, surdo, peloMapa, rapido;
+    /** calado: o "Sucesso" nunca aparece. falha: o envio dá erro. */
+    static boolean uma, surdo, calado, falha, peloMapa, rapido;
     static String aviso = "";
     boolean detalhada;
 
@@ -72,7 +73,7 @@ public class Tela extends Activity {
             for (int i = 0; i < 4; i++) l.add("digito");
             l.add("entrar");
             for (String p : PRODUTOS) { l.add("grupo"); l.add("produto " + p); }
-            l.add("finalizar"); l.add("enviar"); l.add("ok");
+            l.add("finalizar"); l.add("enviar"); if (!calado) l.add("ok");
         }
         proximo(l, 0, passo, 0);
     }
@@ -116,7 +117,7 @@ public class Tela extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         android.content.Intent i = getIntent();
-        if (!i.hasExtra("tela")) { uma = i.getBooleanExtra("uma", false); surdo = i.getBooleanExtra("surdo", false); rapido = false; }
+        if (!i.hasExtra("tela")) { uma = i.getBooleanExtra("uma", false); surdo = i.getBooleanExtra("surdo", false); calado = i.getBooleanExtra("calado", false); falha = i.getBooleanExtra("falha", false); rapido = false; }
         mostra(i.hasExtra("tela") ? i.getStringExtra("tela") : "inicio");
         if (i.hasExtra("mesas")) DEDO.postDelayed(() -> rapido(i.getStringExtra("mesas"), i.getIntExtra("passo", 300)), 2500);
         if (!aviso.isEmpty() && "inicio".equals(i.getStringExtra("tela"))) { aviso = ""; conecta(); }
@@ -184,7 +185,8 @@ public class Tela extends Activity {
         ProgressDialog p = ProgressDialog.show(this, "", "Conectando...");
         getWindow().getDecorView().postDelayed(() -> {
             p.dismiss();
-            AlertDialog d = new AlertDialog.Builder(this).setTitle("Envio de Pedido").setMessage("Sucesso").setPositiveButton("OK", null).create();
+            if (calado) return;
+            AlertDialog d = new AlertDialog.Builder(this).setTitle("Envio de Pedido").setMessage(falha ? "Erro ao conectar" : "Sucesso").setPositiveButton("OK", null).create();
             if (surdo) d.getWindow().getDecorView().setAccessibilityDelegate(MUDO);
             d.show();
             botoes.put("ok", d.getButton(AlertDialog.BUTTON_POSITIVE));
