@@ -238,6 +238,13 @@ final class Painel {
         if (!dentro) caixa.getLayoutParams().width = largura();
         forma();
         if (!antes.isEmpty()) desliza(antes);
+        if (!tocado.isEmpty()) rolo.post(() -> { // os botões do prato tocado não podem ficar escondidos embaixo
+            for (int k = 0; k < lista.getChildCount(); k++) {
+                View x = lista.getChildAt(k);
+                int sobra = x.getBottom() + dp(50) - rolo.getScrollY() - rolo.getHeight();
+                if (tocado.equals(x.getTag()) && sobra > 0) rolo.smoothScrollBy(0, sobra);
+            }
+        });
     }
 
     /** Pedido lido sem a mesa: o palpite num botão só e, se não for, todas as mesas. */
