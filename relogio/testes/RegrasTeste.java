@@ -30,6 +30,7 @@ public class RegrasTeste {
     private static boolean igual(int[] a, int x, int y) { return a != null && a[0] == x && a[1] == y; }
     private static String toques(String... l) { Regras.Teclas k = new Regras.Teclas(); String r = ""; for (String s : l) { String m = k.toque(s); if (m != null) r += m; } return r; }
 
+    private static String ordem(List<Regras.Item> l) { StringBuilder s = new StringBuilder(); for (Regras.Item i : l) s.append(i.mesa); return s.toString(); }
     public static void main(String[] a) {
         // medidas da tela real do iMenu (1080 de largura)
         List<Regras.Pedaco> im = new ArrayList<>();
@@ -101,6 +102,14 @@ sim("situação do prato", (Regras.situacao(68, 60) + "/" + Regras.situacao(60, 
                 && Regras.mesaFalada(List.of("a 42 está há 2 horas na mesa")).equals("42") && Regras.mesaFalada(List.of("quanto tempo")).isEmpty() && Regras.mesaFalada(List.of("mesa vinte")).equals("20") && Regras.mesaFalada(List.of("mesa dois")).equals("2"));
         Regras.Item re = new Regras.Item("36", "Moqueca p/2", AGORA.minusMinutes(25), false); re.base = 40;
         sim("relatório: " + Regras.relatorio(re, 25) + " " + Regras.relatorio(re, 52), Regras.relatorio(re, 25).endsWith("Faltam 15 min.") && Regras.relatorio(re, 52).endsWith("Passou 12 min do limite."));
+        Regras.Item na = new Regras.Item("12", "Moqueca p/2", AGORA, false), m15 = na.naMesa("15", 1), m18 = m15.naMesa("18", 2), mx = new Regras.Item("", "Moqueca p/2", AGORA, false);
+        sim("trocar de mesa guarda a mesa em que nasceu", m18.mesa.equals("18") && m18.origem().equals("12") && m18.vez == 2 && !m18.chave().equals(na.chave()) && mx.origem().equals("x") && mx.naMesa("15", 1).origem().equals("x")
+                && Regras.nascido(List.of(m18), "12", "Moqueca p/2", AGORA.plusMinutes(2)) == m18 && Regras.nascido(List.of(m18), "18", "Moqueca p/2", AGORA) == null && Regras.nascido(List.of(m18), "12", "Moqueca p/2", AGORA.plusMinutes(9)) == null);
+        List<Regras.Item> fi = new ArrayList<>();
+        for (String x : "1 2 3 2 4 5".split(" ")) fi.add(new Regras.Item(x, "Prato " + fi.size(), AGORA, false));
+        sim("arrastar a mesa 4 para cima da 2", ordem(Regras.arruma(fi, List.<String[]>of(new String[]{"4", fi.get(1).chave(), "2"}))).equals("142325"));
+        sim("a mesa vai inteira, e para o fim", ordem(Regras.arruma(fi, List.<String[]>of(new String[]{"2", fi.get(0).chave(), "1"}))).equals("221345") && ordem(Regras.arruma(fi, List.<String[]>of(new String[]{"2", "", ""}))).equals("134522"));
+        sim("o prato de baixo saiu: vale a mesa dele, ou a ordem normal", ordem(Regras.arruma(fi, List.<String[]>of(new String[]{"5", "sumiu", "3"}))).equals("125324") && ordem(Regras.arruma(fi, List.<String[]>of(new String[]{"5", "sumiu", "99"}))).equals("123245"));
         sim("linhas da tela Itens", Regras.quantidades(it1) == 3 && Regras.quantidades(it2) == 3);
         sim("envio com sucesso", Regras.qual(tela("Envio de Pedido", "Sucesso", "OK")) == Regras.Qual.ENVIADO && Regras.qual(tela("Envio de Pedido", "Enviado com sucesso!", "OK")) == Regras.Qual.ENVIADO);
         sim("envio que deu erro ou ainda espera", Regras.qual(tela("Envio de Pedido", "Erro ao conectar", "OK")) == Regras.Qual.FALHOU && Regras.qual(tela("Envio de Pedido", "Não enviado com sucesso", "OK")) == Regras.Qual.FALHOU && Regras.qual(tela("Envio de Pedido", "Aguarde")) == Regras.Qual.OUTRA);

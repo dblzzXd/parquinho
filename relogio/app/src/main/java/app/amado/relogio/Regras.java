@@ -29,12 +29,20 @@ final class Regras {
         final String mesa, nome; final LocalDateTime hora; final boolean saiu;
         int base; // tempo de prato que valia quando o item apareceu: 40, 60 ou 90
         char fonte = DETALHADA; // de onde veio a hora
-        Item(String m, String n, LocalDateTime h, boolean s) { mesa = m; nome = n; hora = h; saiu = s; }
-        String chave() { return mesa + "|" + simples(nome) + "|" + hora; }
+        /** A mesa em que o prato nasceu, se hoje ele está em outra; SEM_MESA se foi lido sem o número. Vazio: nunca mudou. */
+        String de;
+        int vez; // quantas vezes mudou de mesa: entre dois tablets, vale a maior
+        Item(String m, String n, LocalDateTime h, boolean s) { mesa = m; nome = n; hora = h; saiu = s; de = m.isEmpty() ? SEM_MESA : ""; }
+        String chave() { return mesa + "|" + simples(nome) + "|" + hora + (vez == 0 ? "" : "~" + de); }
+        String origem() { return de.isEmpty() ? mesa : de; }
+        /** O mesmo prato com outro nome, hora ou mesa. */
+        Item com(String m, String n, LocalDateTime h) { Item i = new Item(m, n, h, saiu); i.base = base; i.fonte = fonte; i.de = de; i.vez = vez; return i; }
+        Item naMesa(String m, int v) { Item i = com(m, nome, hora); i.de = origem(); i.vez = v; return i; }
         long minutos(LocalDateTime agora) { return Math.max(0, Duration.between(hora, agora).toMinutes()); }
         String relogio() { return String.format("%02d:%02d", hora.getHour(), hora.getMinute()); }
     }
     /** LANCADO: a hora em que este tablet enviou, a única certa. DETALHADA: a hora do servidor do iMenu, já acertada. REDE: veio de outro tablet. */
+    static final String SEM_MESA = "x";
     static final char LANCADO = 'L', DETALHADA = 'D', REDE = 'R';
     /** O relógio do servidor pode estar adiantado: em 30/12/2026 estava uns 17 min na frente. */
     static final int ADIANTE = 60;
@@ -318,6 +326,33 @@ final class Regras {
     static boolean emOutraMesa(java.util.Collection<Item> l, Item i) {
         for (Item x : l) if (!x.mesa.isEmpty() && mesmoPrato(x.nome, i.nome) && Math.abs(Duration.between(x.hora, i.hora).toMinutes()) <= 3) return true;
         return false;
+    }
+
+    /** O prato que nasceu nesta mesa, onde quer que esteja hoje; o de hora mais perto. null se não há. */
+    static Item nascido(java.util.Collection<Item> l, String origem, String nome, LocalDateTime hora) {
+        Item r = null;
+        long perto = 4;
+        for (Item x : l) if (x.origem().equals(origem) && mesmoPrato(x.nome, nome)) { long d = Math.abs(Duration.between(x.hora, hora).toMinutes()); if (d < perto) { perto = d; r = x; } }
+        return r;
+    }
+
+    /**
+     * A ordem que a pessoa deu arrastando. Cada linha: a mesa, a chave do prato que ficou logo abaixo e a mesa dele (vazios: foi para o fim).
+     * A mesa vai inteira. Se o prato de baixo já saiu, vale a mesa dele; se ela também saiu, volta à ordem normal.
+     */
+    static List<Item> arruma(List<Item> l, List<String[]> ordem) {
+        List<Item> r = new ArrayList<>(l);
+        for (String[] o : ordem) {
+            List<Item> bloco = new ArrayList<>(), resto = new ArrayList<>();
+            for (Item i : r) (i.mesa.equals(o[0]) ? bloco : resto).add(i);
+            int onde = o[2].isEmpty() ? resto.size() : -1;
+            for (int k = 0; k < resto.size() && onde < 0; k++) if (resto.get(k).chave().equals(o[1])) onde = k;
+            for (int k = 0; k < resto.size() && onde < 0; k++) if (resto.get(k).mesa.equals(o[2])) onde = k;
+            if (bloco.isEmpty() || onde < 0) continue;
+            resto.addAll(onde, bloco);
+            r = resto;
+        }
+        return r;
     }
 
     /** Um prato lançado sem a mesa ("Mesa ?") que é este mesmo, visto agora numa mesa com número; null se não há. */

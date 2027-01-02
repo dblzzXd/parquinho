@@ -30,6 +30,12 @@ elif q=='aprendeu': # AGORA ARQUIVO: um tablet que já acertou 10 palpites, com 
     h=datetime.datetime.fromtimestamp(int(sys.argv[2])-360,datetime.timezone(datetime.timedelta(hours=-3))).strftime('%Y-%m-%dT%H:%M')
     c=lambda n,l:'<set name="'+n+'">'+''.join('<string>'+x.replace('\t','&#9;')+'</string>' for x in l)+'</set>'
     open(sys.argv[3],'w').write('<?xml version="1.0" encoding="utf-8" standalone="yes" ?><map><int name="certos" value="10" />'+c('pratos',['\tMoqueca de siri p/2\t'+h+'\t60\t0\tL'])+c('pistas',[h+'\t1'])+c('pediu',[m+'\t'+h for m in '10 12 14 16 17 18 19'.split()])+'</map>')
+elif q=='onde': # COMEÇO MESA: o registro que nasceu com este nome está nesta mesa
+    l=[(d['name'].split('/')[-1],d['fields'].get('mesa',{}).get('stringValue')) for d in tudo()]
+    assert any(n.startswith(sys.argv[2]) and m==sys.argv[3] for n,m in l),l
+elif q=='mudou': # 1: outro tablet levou a 14 para a 39. 0: um tablet que estava sem internet manda a mesa antiga
+    o=[d for d in tudo() if d['name'].endswith('/outro')][0]['fields'];n=int(sys.argv[2]);h=o['hora']['stringValue']
+    assert prato(('14_moqueca-de-camarao-p-2_'+h).replace(':','-'),{'mesa':'39' if n else '14','nome':'Moqueca de camarao p/2','hora':h,'base':60+1000*n},token())==200
 elif q=='acordou': # AGORA do tablet: prato lançado em outro tablet enquanto este estava com a tela apagada
     n=datetime.datetime.fromtimestamp(int(sys.argv[2]),datetime.timezone(datetime.timedelta(hours=-3)))
     assert prato('acordou',{'mesa':'33','nome':'Peixada da volta p/2','hora':n.strftime('%Y-%m-%dT%H:%M'),'base':60},token())==200

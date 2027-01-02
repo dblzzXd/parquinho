@@ -29,6 +29,15 @@ clica() { local B; # toca no que tem este texto na tela de ajustes, rolando até
   foto 99-parou; echo "não achei $1 nos ajustes"; exit 1
 }
 naTela() { for i in 1 2 3 4 5 6 7 8; do adb shell uiautomator dump /sdcard/t.xml > /dev/null 2>&1 || true; if adb shell cat /sdcard/t.xml | grep -q "$1"; then return 0; fi; sleep 2; done; foto 99-parou; echo "não apareceu: $1"; return 1; }
+# onde está este texto, também nas janelas por cima dos aplicativos
+noVidro() { adb shell uiautomator dump --windows /sdcard/v.xml > /dev/null 2>&1 || true; adb pull /sdcard/v.xml v.xml > /dev/null 2>&1 || true; python3 -c "import re,sys;m=re.search(r'<node[^>]*text=\"'+sys.argv[1]+r'\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',open('v.xml',encoding='utf-8').read());g=list(map(int,m.groups()));print((g[0]+g[2])//2,(g[1]+g[3])//2)" "$1"; }
+aperta() { adb shell input tap $(noVidro "$1"); sleep ${2:-2}; }
+ordem() { adb shell uiautomator dump --windows /sdcard/v.xml > /dev/null 2>&1 || true; adb pull /sdcard/v.xml v.xml > /dev/null 2>&1 || true; python3 -c "
+import re
+l=[]
+for m in re.finditer(r'text=\"([^\"]* p/[23]|Risoto de camarão)\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',open('v.xml',encoding='utf-8').read()):
+    x=list(map(int,m.groups()[1:])); l.append(((x[1]+x[3])//2,(x[0]+x[2])//2,m.group(1)))
+for y,x,n in sorted(l): print(x,y,n,sep='|')"; }
 lanca() { # o pedido inteiro, como no vídeo
   for i in 1 2 3; do toca pedido; sleep 3; if adb logcat -d -s FALSO | grep -q "tecla="; then break; fi; done
   toca tecla; toca tecla; toca avancar; sleep 1
@@ -44,8 +53,9 @@ adb install -r relogio.apk; adb install -r relogio-teste.apk; adb install -r fal
 adb shell appops set $P SYSTEM_ALERT_WINDOW allow
 adb shell pm grant $P android.permission.POST_NOTIFICATIONS || true # não existe antes do Android 13
 adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1
-adb shell am start -W -n $P/.MainActivity; sleep 4; foto 1-ajustes
-visivel "Relogio na tela"; echo "OK relógio na tela"
+adb shell am start -W -n $P/.TelaAjustes; sleep 4; foto 1-ajustes
+if visivel "Relogio na tela"; then echo "ERRO o relógio apareceu num tablet de garçom"; exit 1; fi; echo "OK sem ligar, nada aparece por cima da tela"
+clica 'text="Relógio por cima da tela: desligado"'; sleep 4; visivel "Relogio na tela"; echo "OK no tablet do gerente, o relógio aparece"
 
 # juntar os tablets
 clica 'class="android.widget.EditText"'; sleep 1; adb shell input text errada; adb shell input keyevent BACK; sleep 1
@@ -54,7 +64,7 @@ clica 'class="android.widget.EditText"'; sleep 1; adb shell input keyevent MOVE_
 adb shell input text senha-de-teste; adb shell input keyevent BACK; sleep 1
 clica 'text="Juntar com os outros tablets"'; naTela "Junto com os outros tablets"; foto 1b-junto; echo "OK juntou"
 adb shell settings put secure enabled_accessibility_services $P/$P.Leitor; adb shell settings put secure accessibility_enabled 1; sleep 3
-adb shell am start -W -n $P/.MainActivity; sleep 2; foto 2-analista-ligado
+adb shell am start -W -n $P/.TelaAjustes; sleep 2; foto 2-analista-ligado
 for i in 1 2 3 4 5; do adb root || true; sleep 4; adb wait-for-device; if [ "$(adb shell id -u | tr -d '\r')" = 0 ]; then break; fi; done
  adb shell settings put global auto_time 0
 adb shell am start -W -n app.amado.falso/.Tela; sleep 5
@@ -99,7 +109,7 @@ visivel "Analista dos pratos"; echo "OK o painel abre na Detalhada"
 toca voltar; sleep 4
 if visivel "Analista dos pratos"; then echo "painel ficou aberto fora da mesa"; exit 1; fi
 echo "OK o painel fecha ao voltar"
-adb shell am start -W -n $P/.MainActivity; sleep 1; adb shell input swipe 800 2000 800 900 300; sleep 2; foto 12-ajustes
+adb shell am start -W -n $P/.TelaAjustes; sleep 1; adb shell input swipe 800 2000 800 900 300; sleep 2; foto 12-ajustes
 adb shell input keyevent HOME; sleep 6; foto 13-casa
 if visivel "Analista dos pratos"; then echo "painel ficou aberto na tela inicial"; exit 1; fi
 adb shell settings put system user_rotation 0; sleep 3; visivel "Relogio na tela"; echo "OK continua ao girar"
@@ -119,15 +129,28 @@ if grep -q ">10.*Picanha" salao.txt; then echo "ERRO item do pedido abandonado f
 python3 $B cheio "$(adb shell date +%s | tr -d '\r')"; for i in $(seq 1 12); do if guardado | grep -q "Paella"; then break; fi; sleep 4; done; guardado | grep -q "Paella"; sleep 22
 abre() { set -- $(quadro "Relogio na tela"); adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)); sleep 2; }
 abre; foto 16-lista-cheia; set -- $(quadro "Analista dos pratos"); adb shell input swipe $((($1+$3)/2)) $(($4-150)) $((($1+$3)/2)) $(($2+350)) 400; sleep 2; foto 16b-rolada
-abre; abre; foto 16c-abriu-de-novo; visivel "Analista dos pratos"
+abre; abre; foto 16c-abriu-de-novo; visivel "Analista dos pratos"; abre; adb shell settings put system user_rotation 1; sleep 3 # em pé cabem mais linhas
+# tirar da lista vale só para aquele prato daquela mesa
+# mudar de mesa: a 2 vai para a 23, que está vazia; a 4 e a 6 trocam de lugar. No banco, o registro é o mesmo, com a mesa nova
+abre; aperta "Risoto de camarão"; foto 21-tocou; aperta "Mudar de mesa"; foto 21b-para-qual; aperta 23; foto 21c-mudou
+guardado | grep -q ">23&#9;Risoto de camarao"; aperta "Peixada p/3"; aperta "Mudar de mesa"; aperta 6; foto 21d-trocar; aperta "Trocar a 4 com a 6"; foto 21e-trocou
+guardado > salao.txt; grep -q ">6&#9;Peixada p/3" salao.txt; grep -q ">4&#9;Camarao a grega p/2" salao.txt; echo "OK muda uma mesa de lugar e troca duas"
+sleep 5; python3 $B onde 2_risoto 23; python3 $B onde 4_peixada 6; python3 $B onde 6_camarao 4; echo "OK a troca vai para os outros tablets"
+# a troca feita em outro tablet vale aqui; e um tablet atrasado não desfaz
+python3 $B mudou 1; for i in $(seq 1 12); do if guardado | grep -q ">39&#9;Moqueca de camarao"; then break; fi; sleep 3; done; guardado | grep -q ">39&#9;Moqueca de camarao"
+if guardado | grep -q ">14&#9;Moqueca de camarao"; then echo "ERRO o prato ficou nas duas mesas"; exit 1; fi
+python3 $B mudou 0; sleep 25; guardado | grep -q ">39&#9;Moqueca de camarao"; python3 $B onde 14_moqueca 39; echo "OK recebe a troca de outro tablet, e um atrasado não desfaz"
+# segurar e arrastar: a terceira da lista vai para cima da primeira
+ordem > antes.txt; cat antes.txt; A=$(sed -n 3p antes.txt); C=$(sed -n 1p antes.txt)
+X=$(echo "$A" | cut -d'|' -f1); Y=$(echo "$A" | cut -d'|' -f2); Y1=$(($(echo "$C" | cut -d'|' -f2)-60))
+adb shell input motionevent DOWN $X $Y; sleep 1; for k in 1 2 3 4 5; do adb shell input motionevent MOVE $X $((Y+(Y1-Y)*k/5)); done; foto 22-arrastando; adb shell input motionevent UP $X $Y1; sleep 3; foto 22-arrastou; ordem > depois.txt; cat depois.txt
+[ "$(head -1 depois.txt | cut -d'|' -f3)" = "$(echo "$A" | cut -d'|' -f3)" ]; guardado | grep 'name="ordem"'; echo "OK segurar e arrastar põe a mesa na frente"
 # tirar da lista vale só para aquele prato daquela mesa
 tirados() { guardado | grep -c "&#9;9&#9;" || true; }
-N0=$(tirados); for f in 35 45 55 65; do
-  set -- $(quadro "Analista dos pratos"); Y=$(($2+($4-$2)*f/100)); adb shell input tap $((($1+$3)/2)) $Y; sleep 2; foto 17-tirar-$f
-  adb shell input tap $(($3-160)) $Y; sleep 2; foto 17b-tirou-$f; if [ "$(tirados)" -gt $N0 ]; then break; fi
-done; guardado | grep "&#9;9&#9;"; [ "$(tirados)" = $((N0+1)) ]; echo "OK tirar da lista vale só para aquele prato"; abre
+N0=$(tirados); aperta "$(sed -n 2p depois.txt | cut -d'|' -f3)"; foto 17-tirar; aperta "Tirar da lista"; foto 17b-tirou
+guardado | grep "&#9;9&#9;"; [ "$(tirados)" = $((N0+1)) ]; echo "OK tirar da lista vale só para aquele prato"; abre
 # separar por praça: só neste tablet, e só se a pessoa quiser
-adb shell settings put system user_rotation 1; sleep 2; adb shell am start -W -n $P/.MainActivity; sleep 1; for i in 1 2; do adb shell input swipe 800 900 800 2100 300; sleep 1; done
+adb shell settings put system user_rotation 1; sleep 2; adb shell am start -W -n $P/.TelaAjustes; sleep 1; for i in 1 2; do adb shell input swipe 800 900 800 2100 300; sleep 1; done
 clica 'content-desc="Praça 2"'; sleep 1; clica 'content-desc="Praça 2"'; sleep 1; clica 'content-desc="Praça 1"'; sleep 1; foto 18-praca-ajustes
 adb shell cat /data/data/$P/shared_prefs/relogio.xml | grep -q 'name="pracas" value="1"'; abre; foto 18b-praca-lista; abre
 clica 'content-desc="Todas as praças"'; sleep 3; adb shell cat /data/data/$P/shared_prefs/relogio.xml | grep -q 'name="pracas" value="0"'; echo "OK separa por praça e volta para todas"; adb shell input keyevent HOME; sleep 2; adb shell settings put system user_rotation 0; sleep 2
@@ -138,13 +161,13 @@ adb logcat -d -s RELOGIO | grep -q " ms"; echo "OK a leitura continua depois de 
 # banco: um registro recusado na fila não segura os outros nem impede de receber; e um tablet com a hora errada não perde o prato
 ag() { adb shell date +%s | tr -d '\r'; }
 R=/data/data/$P/shared_prefs/rede.xml; adb shell cat $R > rede.xml; python3 $B fila "$(ag)" rede.xml; adb push rede.xml /data/local/tmp/rede.xml > /dev/null
-adb shell "kill $(adb shell pidof $P | tr -d '\r'); cat /data/local/tmp/rede.xml > $R"; sleep 2; adb shell am start -W -n $P/.MainActivity; python3 $B adiantado "$(ag)"
+adb shell "kill $(adb shell pidof $P | tr -d '\r'); cat /data/local/tmp/rede.xml > $R"; sleep 2; adb shell am start -W -n $P/.TelaAjustes; python3 $B adiantado "$(ag)"
 for i in $(seq 1 20); do if guardado | grep -q "Bobo adiantado"; then break; fi; sleep 4; done; guardado | grep -q "71.*Bobo adiantado"; echo "OK recebe mesmo com um envio recusado, e de tablet com a hora adiantada"
 python3 $B tem "Bobo da fila"; python3 $B nao "Ruim p/2"; echo "OK o registro recusado não segura os outros"
 adb shell cat $R | grep -q "Ruim" && { echo "ERRO o registro recusado ficou na fila"; exit 1; }; echo "OK a fila esvaziou"
 
 # o app reinicia e a internet cai: o pedido espera e vai depois
-adb shell kill $(adb shell pidof $P | tr -d '\r'); sleep 3; adb shell am start -W -n $P/.MainActivity; sleep 8
+adb shell kill $(adb shell pidof $P | tr -d '\r'); sleep 3; adb shell am start -W -n $P/.TelaAjustes; sleep 8
 adb shell cmd connectivity airplane-mode enable; sleep 4
 H=$(adb shell TZ=UTC+3 date +%H:%M | tr -d '\r'); adb logcat -c
 adb shell am start -W -S -n app.amado.falso/.Tela; sleep 6; lanca; adb shell input keyevent BACK; sleep 3; foto 14-sem-internet
@@ -193,7 +216,7 @@ if [ -z "$SO" ] || echo "fechado no meio" | grep -qE "$SO"; then if grep -qE ">1
 if [ -z "$SO" ]; then
   r0=$ruim; corre "número pela metade" 1 400 > metade.txt; ruim=$r0; cat metade.txt | grep RAPIDO
   guardado > salao.txt; if grep -qE ">1&#9;(Moqueca de polvo|Lasanha de camarao)" salao.txt; then echo "ERRO prato na mesa 1, que não existe"; ruim=1; fi
-  noVidro() { adb shell uiautomator dump --windows /sdcard/v.xml > /dev/null 2>&1 || true; adb pull /sdcard/v.xml v.xml > /dev/null 2>&1 || true; python3 -c "import re,sys;m=re.search(r'<node[^>]*text=\"'+sys.argv[1]+r'\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',open('v.xml',encoding='utf-8').read());g=list(map(int,m.groups()));print((g[0]+g[2])//2,(g[1]+g[3])//2)" "$1"; }
+  python3 $B tem '"stringValue": "1?"'; echo "OK o pedido sem a mesa também vai para o tablet do gerente"
   adb shell am force-stop app.amado.falso; adb shell input keyevent HOME; sleep 2; abre; foto 19-qual-mesa
   adb shell input tap $(noVidro "É outra"); sleep 2; foto 19b-escolher
   adb shell input tap $(noVidro "É a mesa 15"); sleep 2; foto 19c-disse; abre
@@ -201,7 +224,7 @@ if [ -z "$SO" ]; then
   # relatório de uma mesa: pelos números e pela voz, que só existe onde foi ligada
   abre; if noVidro "Falar" 2>/dev/null; then echo "ERRO o botão Falar apareceu sem ser ligado"; exit 1; fi
   adb shell input tap $(noVidro "Ver mesa"); sleep 2; foto 20-numeros; adb shell input tap $(noVidro "16"); sleep 2; foto 20b-relatorio; noVidro "Mesa 16, praça 2"; abre
-  adb shell settings put system user_rotation 1; sleep 2; adb shell am start -W -n $P/.MainActivity; sleep 1; clica 'text="Comando de voz: desligado"'; sleep 1; adb shell input keyevent HOME; sleep 2; adb shell settings put system user_rotation 0; sleep 3
+  adb shell settings put system user_rotation 1; sleep 2; adb shell am start -W -n $P/.TelaAjustes; sleep 1; clica 'text="Comando de voz: desligado"'; sleep 1; adb shell input keyevent HOME; sleep 2; adb shell settings put system user_rotation 0; sleep 3
   adb shell am start -n $P/.VozActivity --es texto "'quanto tempo esta a mesa quinze'"; sleep 3; foto 20c-voz; noVidro "Mesa 15, praça 2"; echo "OK relatório da mesa pelos números e pela fala"
   abre; sleep 1; abre; adb shell input tap $(noVidro "Falar"); sleep 4; foto 20d-falar; adb shell dumpsys activity activities | grep -m3 -iE "mResumedActivity|ResumedActivity" || true; adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1; adb shell input keyevent HOME; sleep 1
 fi
@@ -225,5 +248,13 @@ adb shell cat /data/data/$P/files/diario.txt | tail -60 | sed "s/^/DIARIO /"
 [ $ruim = 0 ]; echo "OK lê quem lança rápido"
 # depois de 10 palpites certos, decide sozinho quando ninguém corrige em 5 minutos
 python3 $B aprendeu "$(ag)" aprendeu.xml; adb push aprendeu.xml /data/local/tmp/aprendeu.xml > /dev/null
-adb shell "kill $(adb shell pidof $P | tr -d '\r'); cat /data/local/tmp/aprendeu.xml > /data/data/$P/shared_prefs/salao.xml"; sleep 2; adb shell am start -W -n $P/.MainActivity
+adb shell "kill $(adb shell pidof $P | tr -d '\r'); cat /data/local/tmp/aprendeu.xml > /data/data/$P/shared_prefs/salao.xml"; sleep 2; adb shell am start -W -n $P/.TelaAjustes
 for i in $(seq 1 30); do if guardado | grep -q ">15&#9;Moqueca de siri"; then break; fi; sleep 3; done; guardado | grep -q ">15&#9;Moqueca de siri"; echo "OK aprendeu e decidiu sozinho"
+# tablet de garçom: nada por cima da tela, continua lendo e mandando, e a lista aparece dentro do aplicativo
+adb shell settings put system user_rotation 1; sleep 2; adb shell am start -W -n $P/.TelaAjustes; sleep 1; for i in 1 2 3; do adb shell input swipe 800 900 800 2100 300; sleep 1; done
+clica 'text="Relógio por cima da tela: ligado"'; sleep 3; foto 23-garcom-ajustes; adb shell input keyevent HOME; sleep 2; adb shell settings put system user_rotation 0; sleep 2
+corre "no tablet do garçom" 34,35,38 300; [ $q = 9 ]; foto 23b-garcom-imenu
+for w in "Relogio na tela" "Analista dos pratos" "Aviso do prato"; do if visivel "$w"; then echo "ERRO no tablet do garçom apareceu: $w"; exit 1; fi; done
+python3 $B onde 35_moqueca 35; echo "OK o tablet do garçom lê e manda, sem mostrar nada"
+adb shell am start -W -n $P/.MainActivity; naTela "Moqueca de polvo p/2"; sleep 1; foto 23c-garcom-lista; adb shell settings put system user_rotation 1; sleep 3; foto 23d-garcom-em-pe; naTela "Ver mesa"
+if adb logcat -d | grep -A3 "FATAL EXCEPTION" | grep -q $P; then echo "o app caiu"; adb logcat -d | grep -A25 "FATAL EXCEPTION"; exit 1; fi; echo "OK a lista aparece dentro do aplicativo"

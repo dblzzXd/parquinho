@@ -63,11 +63,12 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
     private int vez;
     private long ate, trocaEm;
     private Painel painel;
+    private boolean flutua; // false: tablet de garçom, sem nada por cima da tela
     private String mesaVista = "", mesaFechada = "";
     static Servico agora;
 
     static void liga(Context c) {
-        if (Ajustes.ligado(c) && Settings.canDrawOverlays(c)) c.startForegroundService(new Intent(c, Servico.class));
+        if (Ajustes.ligado(c) && (!Ajustes.flutua(c) || Settings.canDrawOverlays(c))) c.startForegroundService(new Intent(c, Servico.class));
     }
 
     private final Runnable passa = new Runnable() {
@@ -93,16 +94,16 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
         Ajustes.migra(this);
         Ajustes.devolvePratos(this);
         avisoFixo();
-        if (!Settings.canDrawOverlays(this)) { stopSelf(); return; }
+        flutua = Ajustes.flutua(this);
+        if (flutua && !Settings.canDrawOverlays(this)) { stopSelf(); return; }
         wm = getSystemService(WindowManager.class);
         Rede.liga(this);
-        monta();
+        if (flutua) { monta(); painel = new Painel(this, null); }
         Ajustes.de(this).registerOnSharedPreferenceChangeListener(this);
         IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_ON);
         f.addAction(Intent.ACTION_SCREEN_OFF);
         f.addAction(Intent.ACTION_TIME_CHANGED);
         registerReceiver(tela, f);
-        painel = new Painel(this);
         agora = this;
         relogio.post(passa);
     }
@@ -113,18 +114,20 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
             stopSelf();
             return START_NOT_STICKY;
         }
-        return caixa == null ? START_NOT_STICKY : START_STICKY;
+        return agora != this ? START_NOT_STICKY : START_STICKY;
     }
 
     @Override public void onDestroy() {
         relogio.removeCallbacksAndMessages(null);
         Rede.desliga();
-        if (agora == this) agora = null;
+        if (agora == this) {
+            agora = null;
+            Ajustes.de(this).unregisterOnSharedPreferenceChangeListener(this);
+            unregisterReceiver(tela);
+        }
         if (caixa != null) {
             painel.larga();
             grande.larga();
-            Ajustes.de(this).unregisterOnSharedPreferenceChangeListener(this);
-            unregisterReceiver(tela);
             caixa.larga();
             caixa = null;
         }
@@ -138,8 +141,8 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
         nm.createNotificationChannel(canal);
         PendingIntent abre = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent para = PendingIntent.getService(this, 1, new Intent(this, Servico.class).setAction(DESLIGAR), PendingIntent.FLAG_IMMUTABLE);
-        Notification n = new Notification.Builder(this, "relogio").setSmallIcon(R.drawable.aviso_peq).setContentTitle("Relógio na tela")
-                .setContentText("Toque para abrir os ajustes.").setContentIntent(abre).setOngoing(true)
+        Notification n = new Notification.Builder(this, "relogio").setSmallIcon(R.drawable.aviso_peq).setContentTitle(Ajustes.flutua(this) ? "Relógio na tela" : "Lendo os pedidos")
+                .setContentText("Toque para ver os pratos.").setContentIntent(abre).setOngoing(true)
                 .addAction(new Notification.Action.Builder(null, "Desligar", para).build()).build();
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(1, n);
@@ -292,14 +295,14 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
 
     private void mostra() {
         ZonedDateTime a = ZonedDateTime.now(Ajustes.BRASILIA);
-        hora.mostra(a.format(Ajustes.segundos(this) ? HMS : HM));
-        avisoHora.mostra(a.format(HM));
+        if (flutua) { hora.mostra(a.format(Ajustes.segundos(this) ? HMS : HM)); avisoHora.mostra(a.format(HM)); }
         Memoria.decide(this);
         redesenha();
     }
 
     /** Chegou uma leitura nova da tela do aplicativo de pedidos. */
     void analisa() {
+        if (!flutua) { redesenha(); return; }
         String m = Memoria.tela.isEmpty() ? "" : "m" + Memoria.mesa;
         if (!m.equals(mesaVista)) { // abriu outra mesa, ou saiu dela
             mesaVista = m;
@@ -321,6 +324,7 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
 
     /** O relógio cresce para dar os avisos novos e depois volta, só com o número do que falta conferir. */
     void redesenha() {
+        MainActivity.atualiza();
         if (caixa == null || painel == null) return;
         List<Memoria.Aviso> novos = Memoria.novos(this);
         long a = SystemClock.uptimeMillis();
@@ -364,6 +368,7 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
 
     /** Toque no relógio: abre ou fecha a lista. */
     void tocou() {
+        if (!flutua) return;
         if (Leitor.agora != null) Leitor.agora.leiaJa();
         ate = 0;
         if (painel.aberto()) { mesaFechada = mesaVista; painel.fecha(); }
@@ -373,7 +378,7 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
     }
 
     /** Mostra o relatório da mesa; vazio: os números para tocar. */
-    void consulta(String m) { ate = 0; painel.consulta(m); redesenha(); }
+    void consulta(String m) { if (!flutua) return; ate = 0; painel.consulta(m); redesenha(); }
 
     void fechouPainel() { mesaFechada = mesaVista; }
 
@@ -385,6 +390,7 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
     @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); if (caixa != null) { aviso.getLayoutParams().width = larguraAviso(); forma(); painel.girou(); } }
 
     @Override public void onSharedPreferenceChanged(SharedPreferences p, String k) {
+        if (!flutua) return;
         if (caixa == null || "x".equals(k) || "y".equals(k) || "painelY".equals(k)) return;
         aparencia();
         relogio.removeCallbacks(passa);
@@ -398,7 +404,7 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
         private Ilha peca(View v) { return (Ilha) v; }
         private final Runnable segura = () -> {
             segurou = true;
-            startActivity(new Intent(Servico.this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            startActivity(new Intent(Servico.this, TelaAjustes.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         };
 
         @SuppressLint("ClickableViewAccessibility")
