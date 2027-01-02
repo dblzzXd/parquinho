@@ -30,7 +30,7 @@ clica() { local B; # toca no que tem este texto na tela de ajustes, rolando até
 }
 naTela() { for i in 1 2 3 4 5 6 7 8; do adb shell uiautomator dump /sdcard/t.xml > /dev/null 2>&1 || true; if adb shell cat /sdcard/t.xml | grep -q "$1"; then return 0; fi; sleep 2; done; foto 99-parou; echo "não apareceu: $1"; return 1; }
 # onde está este texto, também nas janelas por cima dos aplicativos
-vidro() { adb shell rm -f /sdcard/v.xml; rm -f v.xml; adb shell uiautomator dump --windows /sdcard/v.xml > /dev/null 2>&1 || true; adb pull /sdcard/v.xml v.xml > /dev/null 2>&1 || true; [ -f v.xml ] && sed -i -E 's/\xC2\xA0|&#160;/ /g' v.xml; } # o espaço de "p/2" é o que não quebra a linha
+vidro() { adb shell rm -f /sdcard/v.xml; rm -f v.xml; adb shell uiautomator dump --windows /sdcard/v.xml > /dev/null 2>&1 || true; adb pull /sdcard/v.xml v.xml > /dev/null 2>&1 || true; [ -f v.xml ] && python3 -c "t=open('v.xml',encoding='utf-8').read();open('v.xml','w',encoding='utf-8').write(t.replace(chr(0x2060),'').replace('&#8288;','').replace(chr(0xa0),' '))"; } # o nome do prato leva um sinal invisível que não deixa "p/2" quebrar no meio
 noVidro() { local B; for k in 1 2 3 4; do
     if vidro; then B=$(python3 -c "import re,sys;m=re.search(r'<node[^>]*text=\"'+sys.argv[1]+r'\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',open('v.xml',encoding='utf-8').read());g=m and list(map(int,m.groups()));print((g[0]+g[2])//2,(g[1]+g[3])//2) if g else None" "$1" || true); if [ -n "$B" ] && [ "$B" != None ]; then echo $B; return 0; fi; fi; sleep 1
   done; echo "não achei por cima da tela: $1" >&2; return 1; }
