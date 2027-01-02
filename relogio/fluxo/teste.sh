@@ -29,6 +29,7 @@ clica() { local B; # toca no que tem este texto na tela de ajustes, rolando até
   foto 99-parou; echo "não achei $1 nos ajustes"; exit 1
 }
 naTela() { for i in 1 2 3 4 5 6 7 8; do adb shell uiautomator dump /sdcard/t.xml > /dev/null 2>&1 || true; if adb shell cat /sdcard/t.xml | grep -q "$1"; then return 0; fi; sleep 2; done; foto 99-parou; echo "não apareceu: $1"; return 1; }
+abre() { set -- $(quadro "Relogio na tela"); adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)); sleep 2; }
 # onde está este texto, também nas janelas por cima dos aplicativos
 vidro() { adb shell rm -f /sdcard/v.xml; rm -f v.xml; adb shell uiautomator dump --windows /sdcard/v.xml > /dev/null 2>&1 || true; adb pull /sdcard/v.xml v.xml > /dev/null 2>&1 || true; [ -f v.xml ] && python3 -c "t=open('v.xml',encoding='utf-8').read();open('v.xml','w',encoding='utf-8').write(t.replace(chr(0x2060),'').replace('&#8288;','').replace(chr(0xa0),' '))"; } # o nome do prato leva um sinal invisível que não deixa "p/2" quebrar no meio
 noVidro() { local B; for k in 1 2 3 4; do
@@ -42,7 +43,8 @@ for m in re.finditer(r'text=\"([^\"]* p/[23]|Risoto de camarão)\"[^>]*bounds=\"
     x=list(map(int,m.groups()[1:])); l.append(((x[1]+x[3])//2,(x[0]+x[2])//2,m.group(1)))
 for y,x,n in sorted(l): print(x,y,n,sep='|')"; }
 lanca() { # o pedido inteiro, como no vídeo
-  for i in 1 2 3; do toca pedido; sleep 3; if adb logcat -d -s FALSO | grep -q "tecla="; then break; fi; done
+  for i in $(seq 1 15); do if visivel "Aviso do prato"; then sleep 3; else break; fi; done # o aviso cobre o botão
+  for i in 1 2 3; do if visivel "Analista dos pratos"; then abre; fi; toca pedido; sleep 3; if adb logcat -d -s FALSO | grep -q "tecla="; then break; fi; done
   toca tecla; toca tecla; toca avancar; sleep 1
   toca digito; toca digito; toca entrar; sleep 2; toca grupo; sleep 1; toca produto; sleep 2
   toca finalizar; toca enviar; sleep 3
@@ -130,7 +132,6 @@ if grep -q ">10.*Picanha" salao.txt; then echo "ERRO item do pedido abandonado f
 
 # lista cheia: vermelhos em cima, amarelos, brancos; e sempre abre no começo, mesmo depois de alguém rolar
 python3 $B cheio "$(adb shell date +%s | tr -d '\r')"; for i in $(seq 1 12); do if guardado | grep -q "Paella"; then break; fi; sleep 4; done; guardado | grep -q "Paella"; sleep 22
-abre() { set -- $(quadro "Relogio na tela"); adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)); sleep 2; }
 abre; foto 16-lista-cheia; set -- $(quadro "Analista dos pratos"); adb shell input swipe $((($1+$3)/2)) $(($4-150)) $((($1+$3)/2)) $(($2+350)) 400; sleep 2; foto 16b-rolada
 abre; abre; foto 16c-abriu-de-novo; visivel "Analista dos pratos"; abre; adb shell settings put system user_rotation 1; sleep 3 # em pé cabem mais linhas
 # tirar da lista vale só para aquele prato daquela mesa
