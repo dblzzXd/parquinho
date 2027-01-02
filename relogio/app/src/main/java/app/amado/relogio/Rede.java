@@ -42,7 +42,7 @@ final class Rede {
     private static final String CONTA = "tablet@example.com", CHAVE = "AIzaSyCTQol0Xj06A-m4AL3r540ezeEgI15MUpU", PROJETO = TESTE ? "demo-relogio" : "em-falta";
     private static final String ENTRAR = TESTE ? "http://10.0.2.2:9099/" : "https://", BANCO = TESTE ? "http://10.0.2.2:8080/v1/" : "https://firestore.googleapis.com/v1/";
     private static final String RAIZ = "projects/" + PROJETO + "/databases/(default)/documents";
-    private static final int PASSO = 20000, HORAS = 4, DIAS = 30;
+    private static final int PASSO = 20000, DEPRESSA = 10000, CALMA = 60000, HORAS = 4, DIAS = 30;
 
     private static final Handler tela = new Handler(Looper.getMainLooper()) { @Override public void dispatchMessage(android.os.Message m) { try { super.dispatchMessage(m); } catch (RuntimeException e) { if (c != null) Diario.erro(c, e); } } };
     private static Handler fundo;
@@ -52,7 +52,11 @@ final class Rede {
     private static int espera = PASSO;
     private static volatile long contato = -1;
     private static volatile String problema = "";
-    private static volatile boolean ligada;
+    private static volatile boolean ligada, olhando;
+    /** O tablet do gerente busca mais depressa. O do garçom só precisa dos outros quando alguém abre a lista; o que ele lê vai na hora, sempre. */
+    private static int passo() { return Ajustes.flutua(c) ? DEPRESSA : olhando ? PASSO : CALMA; }
+    /** A lista dentro do aplicativo abriu ou fechou. */
+    static void abriu(boolean sim) { olhando = sim; if (sim && ligada && fundo != null) acordou(); }
     /** Falhas seguidas desde o último contato ou desde que a tela acendeu, e quando começaram. */
     private static volatile int falhas, rodadas, perdidas;
     private static volatile long falhaEm;
@@ -110,7 +114,7 @@ final class Rede {
     private static void avisa() { tela.post(() -> { if (aoMudar != null) aoMudar.run(); if (Servico.agora != null) Servico.agora.redesenha(); }); }
 
     static boolean junto(Context x) { return !x.getSharedPreferences("rede", Context.MODE_PRIVATE).getString("refresca", "").isEmpty(); }
-    static boolean noAr() { return contato >= 0 && SystemClock.elapsedRealtime() - contato < 90000; }
+    static boolean noAr() { return contato >= 0 && SystemClock.elapsedRealtime() - contato < (c != null && passo() == CALMA ? 150000 : 90000); }
     static String estado(Context x) {
         return !junto(x) ? "Este tablet está sozinho: mostra só o que passa por ele."
                 : !problema.isEmpty() ? problema
@@ -168,10 +172,21 @@ final class Rede {
     private static JSONObject numero(int n) throws JSONException { return new JSONObject().put("integerValue", String.valueOf(n)); }
 
     static void manda(Regras.Item i) {
-        if (c == null || !junto(c) || i.mesa.isEmpty()) return;
+        if (c == null || !junto(c) || i.mesa.isEmpty() && i.fonte == Regras.DETALHADA) return; // a Detalhada lida antes de saber a mesa
         String hora = i.hora.truncatedTo(ChronoUnit.MINUTES).toString();
-        try { poe((i.mesa + "_" + Regras.simples(i.nome) + "_" + hora).replaceAll("[^A-Za-z0-9_-]", "-"), new JSONObject().put("mesa", texto(i.mesa)).put("nome", texto(i.nome)).put("hora", texto(hora)).put("base", numero(i.base))); }
+        // o nome do registro leva a mesa em que o prato nasceu: mudar de mesa é gravar de novo por cima, com a mesa nova e a vez somada na base
+        String mesa = i.mesa.isEmpty() ? Memoria.pista(i.hora) + "?" : i.mesa;
+        try { poe((i.origem() + "_" + Regras.simples(i.nome) + "_" + hora).replaceAll("[^A-Za-z0-9_-]", "-"), new JSONObject().put("mesa", texto(mesa)).put("nome", texto(i.nome)).put("hora", texto(hora)).put("base", numero(i.base + VEZ * i.vez))); }
         catch (JSONException e) { /* não acontece com estes campos */ }
+    }
+
+    private static final int VEZ = 1000;
+    /** Um pedido que não deu para ler inteiro aparece para todos, até alguém abrir a Detalhada da mesa. */
+    static void falta(String mesa, LocalDateTime quando, String nome) {
+        if (c == null || !junto(c)) return;
+        String hora = quando.truncatedTo(ChronoUnit.MINUTES).toString();
+        try { poe(("falta_" + mesa + "_" + hora).replaceAll("[^A-Za-z0-9_-]", "-"), new JSONObject().put("mesa", texto(mesa.isEmpty() ? "?" : mesa)).put("nome", texto(nome)).put("hora", texto(hora)).put("base", numero(60))); }
+        catch (JSONException e) { /* idem */ }
     }
 
     private static int ultimaConta = -1;
@@ -253,7 +268,11 @@ final class Rede {
             String mesa = f.getJSONObject("mesa").getString("stringValue"), nome = f.getJSONObject("nome").getString("stringValue");
             LocalDateTime hora = LocalDateTime.parse(f.getJSONObject("hora").getString("stringValue"));
             int base = Integer.parseInt(f.getJSONObject("base").getString("integerValue"));
-            r.add(() -> { if (Memoria.daRede(c, mesa, nome, hora, base)) { recebeu++; recebeuEm = Memoria.agora(); } });
+            String id = l.getJSONObject(i).getString("name");
+            id = id.substring(id.lastIndexOf('/') + 1);
+            int vez = base / VEZ, k = id.indexOf('_');
+            String de = k > 0 && (vez > 0 || mesa.endsWith("?")) ? id.substring(0, k) : mesa;
+            r.add(() -> { if (Memoria.daRede(c, de, mesa, nome, hora, base % VEZ, vez)) { recebeu++; recebeuEm = Memoria.agora(); } });
         } catch (JSONException | RuntimeException e) { /* registro estranho: pula */ }
         pasta().edit().putString("desde", desde.toString()).apply();
         if (!r.isEmpty()) tela.post(() -> { for (Runnable x : r) x.run(); });
@@ -284,7 +303,7 @@ final class Rede {
                 contato = SystemClock.elapsedRealtime();
                 problema = "";
                 falhas = 0;
-                espera = PASSO;
+                espera = passo();
             } catch (Falha e) {
                 if (e.codigo == 401) token = "";
                 problema = !junto(c) ? "" : e.codigo == 403 ? "O banco ainda não liberou os pratos: falta publicar as regras no Firebase." : e.codigo == 429 ? "O limite grátis de hoje acabou. Por enquanto, só os pedidos deste tablet." : "O banco respondeu com erro " + e.codigo + ". Tentando de novo.";

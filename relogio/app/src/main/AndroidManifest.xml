@@ -24,6 +24,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".TelaAjustes" android:exported="true" android:launchMode="singleTop" android:parentActivityName=".MainActivity" />
         <activity android:name=".VozActivity" android:exported="false" android:taskAffinity="" android:excludeFromRecents="true" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" android:theme="@style/Vidro" />
         <service android:name=".Servico" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Mostra a hora por cima dos outros aplicativos" />

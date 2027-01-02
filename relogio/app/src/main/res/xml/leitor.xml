@@ -7,4 +7,4 @@
     android:description="@string/leitor_explica"
     android:notificationTimeout="0"
     android:packageNames="app.amado.relogio"
-    android:settingsActivity="app.amado.relogio.MainActivity" />
+    android:settingsActivity="app.amado.relogio.TelaAjustes" />
