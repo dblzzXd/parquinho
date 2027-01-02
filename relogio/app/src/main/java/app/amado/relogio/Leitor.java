@@ -298,6 +298,19 @@ public class Leitor extends AccessibilityService {
         lembra();
     }
 
+    /**
+     * Depois de Enviar, a tela Itens ainda está à vista por um instante. Lida nessa hora, ela não é um pedido novo: sem isto, o mesmo pedido entrava
+     * duas vezes, a segunda como "Mesa ?" (visto no teste em 02/01/2027).
+     */
+    private boolean mesmosItens(List<Regras.Pedaco> l, int quantas, long comeco) {
+        if (envio == null || envio.outro || pedindo) return false;
+        List<String> i = Regras.itensDoPedido(l, Memoria.agora());
+        if (comeco - envio.em > 2500 && !i.equals(envio.itens)) return false;
+        if (i.size() > envio.itens.size() && quantas > 0 && quantas <= Regras.quantidades(l)) { envio.itens = i; envio.inteiro = true; lembra(); } // agora deu para ler tudo
+        passo("os itens do pedido enviado, vistos de novo");
+        return true;
+    }
+
     /** Tocaram em Enviar. Guarda o pedido já: o "Sucesso" só confirma. */
     private void tocouEnviar(String m, AccessibilityEvent e, long quando) {
         if (ultimoEnvio > quando) return; // chegou atrasado: este envio já foi percebido pela tela
@@ -325,7 +338,9 @@ public class Leitor extends AccessibilityService {
         passo("toque em Enviar");
         if (envio != null && !envio.outro) { // tocou de novo no mesmo pedido
             List<String> l = junto();
-            if (!l.isEmpty()) { envio.itens = l; envio.inteiro = completo(); }
+            List<String> tem = new ArrayList<>(envio.itens);
+            for (String n : l) { boolean ja = false; for (String x : tem) ja |= Regras.mesmoPrato(x, n); if (!ja) tem.add(n); }
+            if (!l.isEmpty()) { envio.itens = tem; envio.inteiro |= completo(); }
             return;
         }
         espera(m.isEmpty() && !pedindoOutro() ? mesa : m);
@@ -422,6 +437,7 @@ public class Leitor extends AccessibilityService {
         if (envio != null && envio.outro && (passouItens || !pedido.isEmpty())) { fecha(false); provavel = false; enviouEm = 0; } // é a resposta do pedido seguinte: o anterior foi, e este ainda não tinha sido percebido
         if (envio != null) { passo("Sucesso pelo " + como); fecha(true); return; }
         if (provavel) { provavel = false; return; } // é a resposta atrasada de um pedido que já está na lista
+        if (m.isEmpty() && !pedindo && a - enviouEm < 1500) { passo("o mesmo Sucesso, visto de novo"); limpa(); return; } // a leitura e o aviso do Android contam o mesmo recado
         List<String> l = junto();
         boolean tudo = completo();
         if (l.isEmpty() && m.isEmpty() && !pedindo) return; // um "Sucesso" de outra coisa
@@ -464,6 +480,7 @@ public class Leitor extends AccessibilityService {
                 if (q == Regras.Qual.ENVIADO) { if (outra || envio != null) { boolean certo = false; for (Regras.Pedaco p : l) certo |= Regras.simples(p.texto).startsWith("envio de pedido"); enviou(mesaAntes, comeco, "texto da tela", certo); } }
                 else if (q == Regras.Qual.FALHOU) { if (envio != null) naoFoi(); }
                 else if (q == Regras.Qual.NUMERO) { deixa(comeco); limpa(); pedindo = false; if (!ms.isEmpty()) { digitando = comeco > avancou; poeMesa(ms.get(0), comeco); } else if (outra) poeMesa("", comeco); } // começa um pedido novo; uma leitura sem número não apaga o que já foi lido
+                else if (q == Regras.Qual.ITENS && mesmosItens(l, conta[1], comeco)) { /* é a lista do pedido que acabou de ser enviado, deslizando para fora */ }
                 else if (q == Regras.Qual.ITENS) { itensEm = comeco; provavel = false; itens(l, conta[1]); if (!inteiro && lidas == 0) { depressa = true; } } // abriu, mas a lista ainda não tinha sido montada
                 else if (q == Regras.Qual.PRODUTOS) passouItens = false;
                 else if (q == Regras.Qual.ABERTAS) {
