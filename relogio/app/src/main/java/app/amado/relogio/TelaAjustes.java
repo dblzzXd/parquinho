@@ -34,7 +34,14 @@ import java.util.function.IntConsumer;
 public class TelaAjustes extends Activity {
     private static final int LIGADO = Color.WHITE, APAGADO = 0xFF242424;
     private Button liga, flutua, segundos, voz;
-    private TextView comoFunciona;
+    private TextView comoFunciona, sobreTrava;
+    private LinearLayout daTrava;
+    private EditText novaSenha;
+    private Button tiraSenha;
+    private boolean liberado;
+    private long saiuEm;
+    private AlertDialog pergunta;
+    private ScrollView tudo;
     private LinearLayout soRelogio;
     private TextView estado;
     private GridLayout limites, pracas;
@@ -148,6 +155,26 @@ public class TelaAjustes extends Activity {
         juntar = botao(v -> junta());
         c.addView(juntar, linha(dp(10)));
 
+        daTrava = new LinearLayout(this);
+        daTrava.setOrientation(LinearLayout.VERTICAL);
+        c.addView(daTrava, linha(0));
+        daTrava.addView(texto("Senha dos ajustes", 24, true), linha(dp(36)));
+        sobreTrava = texto("", 16, false);
+        daTrava.addView(sobreTrava, linha(dp(2)));
+        novaSenha = campoSenha("Senha nova, só números");
+        daTrava.addView(novaSenha, linha(dp(12)));
+        Button define = botao(v -> {
+            String n = novaSenha.getText().toString();
+            if (n.length() < 4) { sobreTrava.setText("Use pelo menos 4 números."); return; }
+            Ajustes.defineSenha(this, n);
+            novaSenha.setText("");
+            desenha();
+        });
+        pinta(define, "Definir a senha", true);
+        daTrava.addView(define, linha(dp(10)));
+        tiraSenha = botao(v -> { Ajustes.defineSenha(this, ""); desenha(); });
+        pinta(tiraSenha, "Tirar a senha", false);
+        daTrava.addView(tiraSenha, linha(dp(10)));
         soRelogio = new LinearLayout(this);
         soRelogio.setOrientation(LinearLayout.VERTICAL);
         c.addView(soRelogio, linha(0));
@@ -178,6 +205,7 @@ public class TelaAjustes extends Activity {
         ScrollView r = new ScrollView(this);
         r.addView(meio);
         setContentView(r);
+        tudo = r;
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
     }
@@ -185,6 +213,7 @@ public class TelaAjustes extends Activity {
     /** Gerente: relógio, avisos e lista por cima de tudo. Garçom: o app só lê a tela, e a lista fica dentro dele. */
     private void trocaFlutua() {
         boolean on = !Ajustes.flutua(this);
+        liberado = true; // quem trocou já estava dentro dos ajustes
         Ajustes.de(this).edit().putBoolean("flutua", on).commit();
         if (on) Memoria.trocouPraca(this); // o que já estava atrasado aparece na lista, sem disparar todos os avisos de uma vez
         stopService(new Intent(this, Servico.class));
@@ -192,6 +221,40 @@ public class TelaAjustes extends Activity {
         desenha();
         if (on && !Settings.canDrawOverlays(this)) startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
     }
+
+    private EditText campoSenha(String dica) {
+        EditText e = new EditText(this);
+        e.setHint(dica);
+        e.setHintTextColor(0xFFB5B5B5);
+        e.setTextColor(Color.WHITE);
+        e.setTextSize(20);
+        e.setSingleLine(true);
+        e.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        e.setTypeface(Ajustes.letra(this, false));
+        e.setPadding(dp(28), dp(18), dp(28), dp(18));
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(APAGADO);
+        g.setCornerRadius(dp(34));
+        e.setBackground(g);
+        return e;
+    }
+
+    /** No tablet do garçom, os ajustes só aparecem com a senha que o gerente definiu. */
+    private void confere(String titulo) {
+        boolean fechado = Ajustes.pedeSenha(this) && !liberado;
+        tudo.setVisibility(fechado ? View.INVISIBLE : View.VISIBLE);
+        if (!fechado || pergunta != null) return;
+        EditText e = campoSenha("Senha");
+        pergunta = new AlertDialog.Builder(this).setTitle(titulo).setView(e).setCancelable(false)
+                .setPositiveButton("Entrar", (d, i) -> {
+                    pergunta = null;
+                    liberado = Ajustes.senhaCerta(this, e.getText().toString());
+                    confere("Senha errada. Tente de novo");
+                }).setNegativeButton("Voltar", (d, i) -> { pergunta = null; finish(); }).show();
+        e.requestFocus();
+    }
+    @Override protected void onStop() { saiuEm = android.os.SystemClock.elapsedRealtime(); super.onStop(); }
+    @Override protected void onDestroy() { if (pergunta != null) pergunta.dismiss(); super.onDestroy(); }
 
     private void junta() {
         if (Rede.junto(this)) {
@@ -269,6 +332,8 @@ public class TelaAjustes extends Activity {
         super.onResume();
         if (Ajustes.app(this).isEmpty()) for (ResolveInfo r : apps()) if (r.loadLabel(getPackageManager()).toString().trim().equalsIgnoreCase("iMenu")) guardaApp(r.activityInfo.packageName);
         Rede.aoMudar = this::desenha;
+        if (saiuEm > 0 && android.os.SystemClock.elapsedRealtime() - saiuEm > 180000) liberado = false; // voltou muito depois: pede de novo
+        confere("Senha dos ajustes");
         Servico.liga(this); desenha(); }
 
     private static String nomeMovimento(int m) { return m == 0 ? "Automático" : (m == 40 ? "Tranquilo: " : m == 60 ? "Quase cheio: " : "Lotado: ") + Regras.limite(m); }
@@ -288,6 +353,10 @@ public class TelaAjustes extends Activity {
         boolean sobre = Ajustes.flutua(this), pode = !sobre || Settings.canDrawOverlays(this), on = Ajustes.ligado(this);
         pinta(flutua, sobre ? "Relógio por cima da tela: ligado" : "Relógio por cima da tela: desligado", sobre);
         comoFunciona.setText(sobre ? "Tablet do gerente: o relógio, os avisos e a lista aparecem por cima do iMenu." : "Tablet de garçom: só lê a tela e manda os pratos. A lista fica dentro deste aplicativo.");
+        daTrava.setVisibility(sobre ? View.VISIBLE : View.GONE);
+        boolean tem = !Ajustes.trava(this).isEmpty();
+        sobreTrava.setText(!Rede.junto(this) ? "Junte este tablet com os outros primeiro, para a senha chegar neles." : tem ? "Definida. Os tablets dos garçons pedem a senha para abrir os ajustes. Para trocar, digite outra." : "Sem senha: qualquer um abre os ajustes nos tablets dos garçons.");
+        tiraSenha.setVisibility(tem ? View.VISIBLE : View.GONE);
         soRelogio.setVisibility(sobre ? View.VISIBLE : View.GONE);
         estado.setText(!pode ? "Falta uma permissão: aparecer por cima dos outros apps." : !on ? "Desligado: não lê nem mostra nada." : sobre ? "Ligado, no horário de Brasília." : "Ligado, lendo a tela.");
         pinta(liga, !pode ? "Dar a permissão" : on ? "Desligar" : "Ligar", !pode || !on);

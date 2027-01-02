@@ -189,6 +189,15 @@ final class Rede {
         catch (JSONException e) { /* idem */ }
     }
 
+    private static long travaEm;
+    /** A senha dos ajustes, embaralhada, para os outros tablets. */
+    static void trava(String s) {
+        if (c == null || !junto(c)) return;
+        travaEm = SystemClock.elapsedRealtime();
+        try { poe("ajustes", new JSONObject().put("mesa", texto("senha")).put("nome", texto(s.isEmpty() ? "-" : s)).put("hora", texto(Memoria.agora().truncatedTo(ChronoUnit.MINUTES).toString())).put("base", numero(0))); }
+        catch (JSONException e) { /* idem */ }
+    }
+
     private static int ultimaConta = -1;
     private static long contaEm;
     static void movimento(int abertas) {
@@ -264,6 +273,7 @@ final class Rede {
             JSONObject f = l.getJSONObject(i).getJSONObject("fields");
             Instant em = Instant.parse(f.getJSONObject("em").getString("timestampValue"));
             if (em.isAfter(desde)) desde = em;
+            if (l.getJSONObject(i).getString("name").endsWith("/ajustes")) { String t = f.getJSONObject("nome").getString("stringValue"); r.add(() -> Ajustes.recebeTrava(c, t.equals("-") ? "" : t)); continue; }
             if (f.has("abertas")) { int n = Integer.parseInt(f.getJSONObject("abertas").getString("integerValue")); r.add(() -> Memoria.movimentoDaRede(c, n, LocalDateTime.ofInstant(em, Ajustes.BRASILIA))); continue; }
             String mesa = f.getJSONObject("mesa").getString("stringValue"), nome = f.getJSONObject("nome").getString("stringValue");
             LocalDateTime hora = LocalDateTime.parse(f.getJSONObject("hora").getString("stringValue"));
@@ -300,6 +310,7 @@ final class Rede {
                 try { enviaFila(); erroEnvio = ""; } catch (Falha e) { ruim = e; erroEnvio = "O envio foi recusado (erro " + e.codigo + ")."; } // não conseguir mandar não impede de receber
                 if (acordado) { busca(); limpa(); }
                 if (ruim != null) throw ruim;
+                if (Ajustes.de(c).getBoolean("travaMinha", false) && (travaEm == 0 || SystemClock.elapsedRealtime() - travaEm > 1800000)) trava(Ajustes.trava(c)); // a busca só olha 4 h para trás: repete para quem estava desligado
                 contato = SystemClock.elapsedRealtime();
                 problema = "";
                 falhas = 0;

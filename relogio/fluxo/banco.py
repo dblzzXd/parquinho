@@ -36,6 +36,9 @@ elif q=='onde': # COMEÇO MESA: o registro que nasceu com este nome está nesta 
 elif q=='mudou': # 1: outro tablet levou a 14 para a 39. 0: um tablet que estava sem internet manda a mesa antiga
     o=[d for d in tudo() if d['name'].endswith('/outro')][0]['fields'];n=int(sys.argv[2]);h=o['hora']['stringValue']
     assert prato(('14_moqueca-de-camarao-p-2_'+h).replace(':','-'),{'mesa':'39' if n else '14','nome':'Moqueca de camarao p/2','hora':h,'base':60+1000*n},token())==200
+elif q=='trava': # SENHA: o gerente definiu esta senha para os ajustes
+    import hashlib;sal=bytes(range(12))
+    assert prato('ajustes',{'mesa':'senha','nome':sal.hex()+':'+hashlib.pbkdf2_hmac('sha1',sys.argv[2].encode(),sal,20000,20).hex(),'hora':'2026-01-01T10:00','base':0},token())==200
 elif q=='acordou': # AGORA do tablet: prato lançado em outro tablet enquanto este estava com a tela apagada
     n=datetime.datetime.fromtimestamp(int(sys.argv[2]),datetime.timezone(datetime.timedelta(hours=-3)))
     assert prato('acordou',{'mesa':'33','nome':'Peixada da volta p/2','hora':n.strftime('%Y-%m-%dT%H:%M'),'base':60},token())==200
