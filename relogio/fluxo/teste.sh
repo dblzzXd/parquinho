@@ -207,6 +207,19 @@ corre() { # nome, mesas, intervalo, jeito do aplicativo, em quantos segundos fec
 }
 # o Android simulado vem com as animações desligadas; os tablets não
 for k in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $k 1; done
+# senha dos ajustes: o gerente define; no tablet do garçom ela é pedida, e a que vem de outro tablet vale
+senha() {
+  B=relogio/fluxo/banco.py; adb shell settings put system user_rotation 1; sleep 2; adb shell am start -W -n $P/.TelaAjustes; sleep 2
+  clica 'text="Senha nova, só números"'; sleep 1; adb shell input text 4826; adb shell input keyevent BACK; sleep 1; clica 'text="Definir a senha"'; naTela "Definida"; foto 24-senha
+  sleep 5; python3 $B tem '"senha"'; python3 $B nao 4826; echo "OK a senha vai embaralhada para os outros tablets"
+  for i in 1 2 3 4 5; do adb shell input swipe 800 900 800 2100 300; sleep 1; done; clica 'text="Relógio por cima da tela: ligado"'; sleep 3; adb shell input keyevent BACK; sleep 2
+  pede() { adb shell am start -W -n $P/.TelaAjustes; naTela "$1"; if grep -q "" t.xml 2>/dev/null; then adb pull /sdcard/t.xml t.xml > /dev/null 2>&1; fi; if grep -q 'text="Desligar"' t.xml; then echo "ERRO os ajustes apareceram sem a senha"; exit 1; fi; }
+  pede "Senha dos ajustes"; foto 24b-pede; adb shell input text 1111; sleep 1; clica 'text="(?:Entrar|ENTRAR)"'; naTela "Senha errada"; adb shell input text 4826; sleep 1; clica 'text="(?:Entrar|ENTRAR)"'; naTela 'text="Desligar"'; foto 24c-entrou; echo "OK no tablet do garçom, os ajustes pedem a senha"
+  python3 $B trava 5555; adb shell input keyevent BACK; sleep 1; adb shell am start -W -n $P/.MainActivity; sleep 25; adb shell input keyevent BACK; sleep 1
+  pede "Senha dos ajustes"; adb shell input text 4826; sleep 1; clica 'text="(?:Entrar|ENTRAR)"'; naTela "Senha errada"; adb shell input text 5555; sleep 1; clica 'text="(?:Entrar|ENTRAR)"'; naTela 'text="Desligar"'; echo "OK a senha nova do gerente chega sozinha"
+  python3 $B campos; if adb logcat -d | grep -A3 "FATAL EXCEPTION" | grep -q $P; then echo "o app caiu"; adb logcat -d | grep -A25 "FATAL EXCEPTION"; exit 1; fi
+}
+if [ "$SO" = senha ]; then corre "antes da senha" 31,32,33 300; [ $ruim = 0 ]; senha; exit 0; fi
 corre "telas que deslizam" 31,32,33 700; corre "telas que deslizam" 27,28,29 300; corre "telas que deslizam" 36,37,39 130
 corre "sem avisar os toques" 40,42,43 700 "--ez surdo true"; corre "sem avisar os toques" 25,16,17 400 "--ez surdo true"
 corre "lerdo" 41,44,47 300 "--ez lerdo true"; corre "lerdo sem avisar os toques" 2,6,7 700 "--ez lerdo true --ez surdo true"
@@ -262,3 +275,4 @@ for w in "Relogio na tela" "Analista dos pratos" "Aviso do prato"; do if visivel
 python3 $B onde 35_moqueca 35; echo "OK o tablet do garçom lê e manda, sem mostrar nada"
 adb shell am start -W -n $P/.MainActivity; naTela "Moqueca de polvo"; sleep 1; foto 23c-garcom-lista; adb shell settings put system user_rotation 1; sleep 3; foto 23d-garcom-em-pe; naTela "Ver mesa"
 if adb logcat -d | grep -A3 "FATAL EXCEPTION" | grep -q $P; then echo "o app caiu"; adb logcat -d | grep -A25 "FATAL EXCEPTION"; exit 1; fi; echo "OK a lista aparece dentro do aplicativo"
+adb shell input keyevent BACK; adb shell am start -W -n $P/.TelaAjustes; sleep 1; clica 'text="Relógio por cima da tela: desligado"'; sleep 2; senha

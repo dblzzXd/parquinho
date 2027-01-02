@@ -289,7 +289,7 @@ final class Painel {
         LinearLayout b = new LinearLayout(c);
         if (!consulta.isEmpty()) b.addView(botao("Ver todos os pratos", v -> { consulta = ""; numeros = false; redesenha(); }), new LinearLayout.LayoutParams(0, -2, 1));
         else b.addView(botao(numeros ? "Fechar os números" : "Ver mesa", v -> { numeros = !numeros; redesenha(); }), new LinearLayout.LayoutParams(0, -2, 1));
-        if (Ajustes.voz(c)) {
+        if (gerente() && Ajustes.voz(c)) {
             LinearLayout.LayoutParams m = new LinearLayout.LayoutParams(0, -2, 1);
             m.leftMargin = dp(10);
             TextView f = botao("Falar", v -> { if (!dentro) fecha(); redesenha(); VozActivity.abre(c); });

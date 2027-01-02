@@ -21,6 +21,34 @@ final class Ajustes {
      * e a lista fica dentro dele, para quem quiser olhar.
      */
     static boolean flutua(Context c) { return de(c).getBoolean("flutua", de(c).getBoolean("voz", false)); }
+    /* A senha dos ajustes: o gerente define no tablet dele, e os dos garçons passam a pedir. Só circula embaralhada (PBKDF2), nunca a senha. */
+    static String trava(Context c) { return de(c).getString("trava", ""); }
+    static boolean pedeSenha(Context c) { return !flutua(c) && !trava(c).isEmpty(); }
+    /** senha vazia tira a trava de todos. */
+    static void defineSenha(Context c, String senha) {
+        byte[] sal = new byte[12];
+        new java.security.SecureRandom().nextBytes(sal);
+        String s = senha.isEmpty() ? "" : hexa(sal) + ":" + embaralha(senha, sal);
+        de(c).edit().putString("trava", s).putBoolean("travaMinha", true).apply();
+        Rede.trava(s);
+    }
+    /** Veio de outro tablet. */
+    static void recebeTrava(Context c, String s) {
+        if (s.equals(trava(c)) || !s.isEmpty() && !s.matches("[0-9a-f]{24}:[0-9a-f]{40,128}")) return;
+        de(c).edit().putString("trava", s).putBoolean("travaMinha", false).apply();
+    }
+    static boolean senhaCerta(Context c, String senha) {
+        String[] p = trava(c).split(":");
+        if (p.length != 2) return true;
+        byte[] sal = new byte[p[0].length() / 2];
+        for (int i = 0; i < sal.length; i++) sal[i] = (byte) Integer.parseInt(p[0].substring(2 * i, 2 * i + 2), 16);
+        return p[1].equals(embaralha(senha, sal));
+    }
+    private static String hexa(byte[] b) { StringBuilder s = new StringBuilder(); for (byte x : b) s.append(String.format("%02x", x)); return s.toString(); }
+    private static String embaralha(String senha, byte[] sal) {
+        try { return hexa(javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1").generateSecret(new javax.crypto.spec.PBEKeySpec(senha.toCharArray(), sal, 20000, 160)).getEncoded()); }
+        catch (java.security.GeneralSecurityException e) { throw new IllegalStateException(e); }
+    }
     /** O botão Falar. Desligado de fábrica: o dono do app quer só no tablet dele. */
     static boolean voz(Context c) { return de(c).getBoolean("voz", false); }
     static boolean segundos(Context c) { return de(c).getBoolean("segundos", false); }

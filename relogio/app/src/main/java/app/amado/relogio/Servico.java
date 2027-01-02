@@ -143,7 +143,7 @@ public class Servico extends Service implements SharedPreferences.OnSharedPrefer
         PendingIntent para = PendingIntent.getService(this, 1, new Intent(this, Servico.class).setAction(DESLIGAR), PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(this, "relogio").setSmallIcon(R.drawable.aviso_peq).setContentTitle(Ajustes.flutua(this) ? "Relógio na tela" : "Lendo os pedidos")
                 .setContentText("Toque para ver os pratos.").setContentIntent(abre).setOngoing(true)
-                .addAction(new Notification.Action.Builder(null, "Desligar", para).build()).build();
+                .setActions(Ajustes.flutua(this) ? new Notification.Action[]{new Notification.Action.Builder(null, "Desligar", para).build()} : new Notification.Action[0]).build();
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(1, n);
     }
