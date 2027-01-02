@@ -30,7 +30,7 @@ clica() { local B; # toca no que tem este texto na tela de ajustes, rolando até
 }
 naTela() { for i in 1 2 3 4 5 6 7 8; do adb shell uiautomator dump /sdcard/t.xml > /dev/null 2>&1 || true; if adb shell cat /sdcard/t.xml | grep -q "$1"; then return 0; fi; sleep 2; done; foto 99-parou; echo "não apareceu: $1"; return 1; }
 # onde está este texto, também nas janelas por cima dos aplicativos
-vidro() { adb shell rm -f /sdcard/v.xml; rm -f v.xml; adb shell uiautomator dump --windows /sdcard/v.xml > /dev/null 2>&1 || true; adb pull /sdcard/v.xml v.xml > /dev/null 2>&1 || true; [ -f v.xml ]; }
+vidro() { adb shell rm -f /sdcard/v.xml; rm -f v.xml; adb shell uiautomator dump --windows /sdcard/v.xml > /dev/null 2>&1 || true; adb pull /sdcard/v.xml v.xml > /dev/null 2>&1 || true; [ -f v.xml ] && sed -i -E 's/\xC2\xA0|&#160;/ /g' v.xml; } # o espaço de "p/2" é o que não quebra a linha
 noVidro() { local B; for k in 1 2 3 4; do
     if vidro; then B=$(python3 -c "import re,sys;m=re.search(r'<node[^>]*text=\"'+sys.argv[1]+r'\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',open('v.xml',encoding='utf-8').read());g=m and list(map(int,m.groups()));print((g[0]+g[2])//2,(g[1]+g[3])//2) if g else None" "$1" || true); if [ -n "$B" ] && [ "$B" != None ]; then echo $B; return 0; fi; fi; sleep 1
   done; echo "não achei por cima da tela: $1" >&2; return 1; }
@@ -259,5 +259,5 @@ clica 'text="Relógio por cima da tela: ligado"'; sleep 3; foto 23-garcom-ajuste
 corre "no tablet do garçom" 34,35,38 300; [ $q = 9 ]; foto 23b-garcom-imenu
 for w in "Relogio na tela" "Analista dos pratos" "Aviso do prato"; do if visivel "$w"; then echo "ERRO no tablet do garçom apareceu: $w"; exit 1; fi; done
 python3 $B onde 35_moqueca 35; echo "OK o tablet do garçom lê e manda, sem mostrar nada"
-adb shell am start -W -n $P/.MainActivity; naTela "Moqueca de polvo p/2"; sleep 1; foto 23c-garcom-lista; adb shell settings put system user_rotation 1; sleep 3; foto 23d-garcom-em-pe; naTela "Ver mesa"
+adb shell am start -W -n $P/.MainActivity; naTela "Moqueca de polvo"; sleep 1; foto 23c-garcom-lista; adb shell settings put system user_rotation 1; sleep 3; foto 23d-garcom-em-pe; naTela "Ver mesa"
 if adb logcat -d | grep -A3 "FATAL EXCEPTION" | grep -q $P; then echo "o app caiu"; adb logcat -d | grep -A25 "FATAL EXCEPTION"; exit 1; fi; echo "OK a lista aparece dentro do aplicativo"
